@@ -183,7 +183,9 @@ for i in range(2):
         if co.y > -.01 or co.y < -.99:
             c = mix(c, C(196, 164, 116), .8)                             # bois clair aux cassures
         return c
-    OBJS.append(build('twig_%d' % i, bm, tcol))
+    # UV cylindriques : une future exportation Blender pourra employer l'albédo
+    # d'écorce directement. Le jeu actuel a aussi une projection sans UV en secours.
+    OBJS.append(build('twig_%d' % i, bm, tcol, uv=lambda co: (-co.y * 2.0, math.atan2(co.z, co.x) / math.tau + .5)))
 
 # ------------------------------------------------------------------ feuilles (nervures en creux, nervure centrale en relief, bord dentelé)
 def leaf(name, dry):
@@ -230,7 +232,7 @@ def leaf(name, dry):
         vn = vein(x, v) * (1 - e)
         c = mix(c, C(190, 200, 120) if not dry else C(200, 150, 90), vn * .55 + math.exp(-(x / .012) ** 2) * .6)
         return c
-    return build(name, bm, col)
+    return build(name, bm, col, uv=lambda co: (co.x + .5, -co.y + .5))
 
 
 OBJS.append(leaf('leaf_green', False))
@@ -264,7 +266,7 @@ def gcol(co, no):
     if abs(co.x) < .02:
         c = c * 1.15
     return c
-OBJS.append(build('grass', bm, gcol))
+OBJS.append(build('grass', bm, gcol, uv=lambda co: (co.x + .5, co.z)))
 
 # ------------------------------------------------------------------ trèfle (3 folioles en cœur, chevron clair)
 bm = bmesh.new()
@@ -287,7 +289,7 @@ def ccol(co, no):
     if co.z > .9 and .08 < r < .12:
         c = mix(c, C(178, 206, 150), .7)
     return c
-OBJS.append(build('clover', bm, ccol))
+OBJS.append(build('clover', bm, ccol, uv=sph_uv))
 
 # ------------------------------------------------------------------ pissenlit en fleur (hauteur 1)
 bm = bmesh.new()
@@ -409,7 +411,7 @@ for i in range(3):
         d = Vector((random.uniform(-1, 1), random.uniform(-1, 1), -.6)).normalized()
         sub = [b + d * s * .3 + Vector((0, 0, -s * s * .1)) for s in (j / 8 for j in range(9))]
         tube(bm, sub, lambda j, t, a: .012 * (1 - t) + .001, k=6)
-    OBJS.append(build('root_%d' % i, bm, lambda co, no, sd=sd: mix(C(96, 66, 42), C(64, 44, 28), noise.noise(co * 20 + sd) + .5)))
+    OBJS.append(build('root_%d' % i, bm, lambda co, no, sd=sd: mix(C(96, 66, 42), C(64, 44, 28), noise.noise(co * 20 + sd) + .5), uv=sph_uv))
 
 # ------------------------------------------------------------------ galeries : grappe de champignons lumineux (mycènes, hauteur 1)
 bm = bmesh.new()

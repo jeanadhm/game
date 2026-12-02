@@ -92,7 +92,8 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     OW.predT = 20 + Math.random() * 22;
     if (active >= 2 || b.pine + b.rock < .24) return;
     const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 22;
-    if (!eggs && Math.random() < .62) { spawnBrood(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r); return; }
+    // À la tombée de la nuit, les pontes et sorties de chasse sont plus fréquentes.
+    if (!eggs && Math.random() < (G.daylight < .38 ? .82 : .48)) { spawnBrood(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r); return; }
     const e = EN.spawn('spider', P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r, { wild: true });
     e.home.set(e.pos.x, e.pos.y, e.pos.z);
     HUD.feed('Une araignée-loup chasse dans le sous-bois');

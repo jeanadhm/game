@@ -63,6 +63,8 @@ function makeTextures() {
   // procédural ci-dessous pour garder une lecture nette à courte distance.
   const soilFallback = grainTex(190, 520, [1, .95, .88]);
   TEX.soil = fileTex('assets/textures/forest-soil-albedo.png');
+  TEX.bark = fileTex('assets/textures/pine-bark-albedo.png');
+  TEX.foliage = fileTex('assets/textures/forest-foliage-albedo.png');
   // Couvert végétal photographique : posé en plaques irrégulières sur le sol,
   // il donne de la profondeur au sous-bois sans transformer le terrain en tapis uniforme.
   TEX.moss = fileTex('assets/textures/forest-moss-lichen-albedo.png');

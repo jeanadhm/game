@@ -27,9 +27,9 @@ const UI = { tab: 'reine' };
     for (const b of document.querySelectorAll('#colTabs button')) b.classList.toggle('on', b.dataset.tab === t);
     let h = '';
     if (t === 'reine') {
-      const next = c.eggs.length ? Math.ceil(Math.min(...c.eggs.map(e => e.t))) : 0;
+      const next = c.eggs.length ? Math.ceil(Math.min(...c.eggs.map(e => e.t))) : 0, brood = COL.brood(c);
       h += `<p class="lead">La Reine pond un œuf pour <b>10</b> de nourriture. Réserve : <b>${Math.floor(c.food)}</b> / ${COL.foodCap(c)}. Population : <b>${COL.pop(c)}</b> / ${COL.cap(c)}.</p>`;
-      h += `<p>${c.eggs.length ? `${c.eggs.length} œuf${c.eggs.length > 1 ? 's' : ''} en couvaison, prochaine éclosion dans ${next} s.` : 'Aucun œuf en couvaison.'}</p>`;
+      h += `<p>${c.eggs.length ? `<b>Couvain vivant :</b> ${brood.egg} œuf${brood.egg > 1 ? 's' : ''} · ${brood.larva} larve${brood.larva > 1 ? 's' : ''} · ${brood.cocoon} cocon${brood.cocoon > 1 ? 's' : ''}. Prochaine éclosion dans ${next} s.` : 'Aucun couvain en ce moment.'}</p>`;
       h += '<div class="ratio"><b>Ce que la Reine doit pondre</b>' + [['Ouvrières', 0, 'récoltent la nourriture'], ['Soldates', 1, 'défendent et partent en guerre'], ['Éclaireuses', 2, 'rapides, repèrent les colonies']].map(([n, i, d]) =>
         `<label>${n} <small>${d}</small><input type="range" min="0" max="10" step="1" value="${Math.round(c.ratio[i] * 10)}" data-ratio="${i}"></label>`).join('') + '</div>';
       h += nearQueen() ? `<div class="row">${btn('feed', 'Nourrir · 1 œuf', c.food < 10, 1)}${btn('feed', 'Nourrir · 5 œufs', c.food < 50, 5)}${btn('feed', 'Nourrir · jusqu’à 25 œufs', c.food < 10, 25)}</div>` : '<p class="hint">Pour nourrir la Reine, va la voir dans la chambre royale de ta fourmilière (entrée au sommet du dôme, touche E).</p>';

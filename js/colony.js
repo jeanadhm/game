@@ -60,6 +60,7 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
   COL.cap = c => 30 + 28 * c.chambers.length + 35 * c.chambers.filter(x => x === 'caserne').length + 25 * c.chambers.filter(x => x === 'nurserie').length;
   COL.foodCap = c => 180 + 300 * c.chambers.filter(x => x === 'grenier').length;
   COL.pop = c => c.workers + c.soldiers + c.scouts;
+  COL.brood = c => c.eggs.reduce((out, e) => { out[e.stage || 'egg']++; return out; }, { egg: 0, larva: 0, cocoon: 0 });
   COL.log = (t, kind = 'info') => { COL.events.unshift({ t, kind, at: COL.t }); if (COL.events.length > 40) COL.events.pop(); HUD.feed(t); };
 
   // --- actions de la joueuse
@@ -68,7 +69,7 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
     if (space <= 0) { HUD.notice('La colonie est pleine : creuse une chambre', 2.2); return 0; }
     if (k <= 0) { HUD.notice('Pas assez de nourriture : 10 par œuf', 2); return 0; }
     c.food -= k * 10; const hatch = c.chambers.includes('nurserie') ? 15 : 30;
-    for (let i = 0; i < k; i++) c.eggs.push({ t: hatch + i * 1.5, caste: pickCaste(c.ratio) });
+    for (let i = 0; i < k; i++) { const total = hatch + i * 1.5; c.eggs.push({ t: total, total, stage: 'egg', caste: pickCaste(c.ratio) }); }
     COL.stats.fed += k; SFX.pick(); HUD.notice(`La Reine pond ${k} œuf${k > 1 ? 's' : ''}`, 2);
     return k;
   };
@@ -118,17 +119,28 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
   let acc = 0;
   COL.tick = dt => {
     COL.t += dt; acc += dt;
-    for (const c of COL.list) if (c.alive) for (let i = c.eggs.length - 1; i >= 0; i--) { const e = c.eggs[i]; e.t -= dt; if (e.t <= 0) { c[e.caste]++; c.eggs.splice(i, 1); if (c.player) HUD.feed(`Éclosion : une ${e.caste === 'workers' ? 'ouvrière' : e.caste === 'soldiers' ? 'soldate' : 'éclaireuse'}`); } }
+    for (const c of COL.list) if (c.alive) for (let i = c.eggs.length - 1; i >= 0; i--) {
+      const e = c.eggs[i];
+      // Compatibilité avec les sauvegardes précédentes, qui ne stockaient qu'un minuteur.
+      if (!e.total) e.total = Math.max(1, e.t) * 1.5;
+      if (!e.stage) e.stage = 'egg';
+      e.t -= dt;
+      if (e.stage === 'egg' && e.t <= e.total * .66) { e.stage = 'larva'; if (c.player) HUD.feed('Une larve a éclos dans la nurserie'); }
+      if (e.stage === 'larva' && e.t <= e.total * .30) { e.stage = 'cocoon'; if (c.player) HUD.feed('Une larve tisse son cocon'); }
+      if (e.t <= 0) { c[e.caste]++; c.eggs.splice(i, 1); if (c.player) HUD.feed(`Éclosion : une ${e.caste === 'workers' ? 'ouvrière' : e.caste === 'soldiers' ? 'soldate' : 'éclaireuse'}`); }
+    }
     if (acc < 1) return; acc -= 1;
     for (const c of COL.list) {
       if (!c.alive) continue;
-      const inc = c.workers * .045 * (1 + .25 * c.chambers.filter(x => x === 'champignon').length) + c.chambers.filter(x => x === 'champignon').length * .15;
+      const daylight = typeof G === 'undefined' ? 1 : G.daylight;
+      const forage = .68 + daylight * .32;
+      const inc = (c.workers * .045 * forage) * (1 + .25 * c.chambers.filter(x => x === 'champignon').length) + c.chambers.filter(x => x === 'champignon').length * .15;
       const up = COL.pop(c) * .008;
       c.food = clamp(c.food + inc - up, 0, COL.foodCap(c));
       if (c.food <= 0 && COL.pop(c) > 4) { c.workers = Math.max(2, c.workers - 1); if (c.player) COL.log('Famine : une ouvrière meurt de faim', 'bad'); }
       if (!c.player) {
         // les colonies rivales pondent selon leur caractère et leurs guerres
-        if (c.food > 45 && COL.pop(c) + c.eggs.length < COL.cap(c)) { c.food -= 10; const war = c.status === 'guerre' || c.wars.size; c.eggs.push({ t: 25, caste: Math.random() < (war ? .55 : .25) + c.aggr * .2 ? 'soldiers' : 'workers' }); }
+        if (c.food > 45 && COL.pop(c) + c.eggs.length < COL.cap(c)) { c.food -= 10; const total = 25; const war = c.status === 'guerre' || c.wars.size; c.eggs.push({ t: total, total, stage: 'egg', caste: Math.random() < (war ? .55 : .25) + c.aggr * .2 ? 'soldiers' : 'workers' }); }
         if (c.food > 120 && c.chambers.length < 6 && Math.random() < .01) c.chambers.push(['caserne', 'grenier', 'champignon', 'nurserie'][Math.floor(Math.random() * 4)]);
         c.rel += (c.status === 'alliee' ? .02 : c.status === 'guerre' ? -.01 : (.5 - c.aggr) * .02);
         c.rel = clamp(c.rel, -100, 100);

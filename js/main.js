@@ -49,11 +49,30 @@ sun.shadow.bias = -.0004; sun.shadow.normalBias = .025; sun.shadow.radius = 2.2;
 // sans supprimer les ombres chaudes du soleil.
 const rim = new T.DirectionalLight('#b9d9ff', .28); rim.position.set(-70, 55, -80); scene.add(rim);
 const lamp = new T.PointLight('#ffd7a0', 0, 24, 1.5); scene.add(lamp);
+// Cycle lent : une journée dure dix minutes réelles. La nuit renforce les
+// contrastes, refroidit le sous-bois et rend les prédateurs plus présents.
+const DAY = { duration: 600, light: 1 };
+function updateDaylight() {
+  if (G.mode !== 'open' || world.cave) return;
+  const a = ((G.time / DAY.duration + .12) % 1) * Math.PI * 2 - Math.PI * .5;
+  const h = Math.sin(a), light = smoothstep(-.14, .2, h);
+  DAY.light = light; G.daylight = light;
+  SUN_DIR.set(Math.cos(a) * .62, Math.max(.07, h) * .9 + .12, Math.sin(a) * .62).normalize();
+  skyMat.uniforms.sun.value.copy(SUN_DIR);
+  skyMat.uniforms.top.value.lerpColors(new T.Color('#07101f'), new T.Color('#3f7fd0'), light);
+  skyMat.uniforms.mid.value.lerpColors(new T.Color('#182a42'), new T.Color('#a9d3ee'), light);
+  skyMat.uniforms.bot.value.lerpColors(new T.Color('#18202a'), new T.Color('#e9dcc0'), light);
+  sun.color.lerpColors(new T.Color('#9fb8ff'), new T.Color('#fff0d6'), light); sun.intensity = .08 + light * 2.42;
+  rim.color.lerpColors(new T.Color('#83aaff'), new T.Color('#b9d9ff'), light); rim.intensity = .42 - light * .14;
+  hemi.color.lerpColors(new T.Color('#5e7198'), new T.Color('#cfe4ff'), light); hemi.intensity = .24 + light * .44;
+  scene.fog.color.lerpColors(new T.Color('#172031'), new T.Color('#b8cbd0'), light);
+  renderer.toneMappingExposure = .78 + light * .26;
+}
 
 let world = new World(scene);
 FX.init(scene); P.initVM(); POST.init();
 
-const G = { state: 'boot', li: 0, L: null, lt: 0, time: 0, fired: new Set(), cool: {}, cocoons: 0, taken: [], cp: null, mode: 'story', chapterWorld: null, squad: 0, climb: 'assist', mouse: 'lock', view: 'tps', cine: null, boss: null, queen: null, unlocked: 1, diff: 1, qual: ('ontouchstart' in window) ? 1 : 2, target: null, stats: {} };
+const G = { state: 'boot', li: 0, L: null, lt: 0, time: 0, daylight: 1, fired: new Set(), cool: {}, cocoons: 0, taken: [], cp: null, mode: 'story', chapterWorld: null, squad: 0, climb: 'assist', mouse: 'lock', view: 'tps', cine: null, boss: null, queen: null, unlocked: 1, diff: 1, qual: ('ontouchstart' in window) ? 1 : 2, target: null, stats: {} };
 const resetStats = () => { G.stats = { kills: 0, heads: 0, shots: 0, hits: 0, ahits: 0, time: 0, deaths: 0 }; };
 resetStats();
 
@@ -256,6 +275,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now; G.time += dt;
+  updateDaylight();
   if (G.state === 'play') {
     G.lt += dt; G.stats.time += dt;
     P.update(dt); if (G.mode === 'open') OW.update(dt); EN.update(dt, false); ALLY.update(dt); PK.update(dt); FX.update(dt); runEvents(dt);

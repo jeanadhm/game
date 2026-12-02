@@ -28,6 +28,25 @@ function natMat(kind) {
     : kind === 'soft' ? new T.MeshPhysicalMaterial({ ...base, roughness: .45, clearcoat: .4, clearcoatRoughness: .4 })
     : kind === 'cave' ? new T.MeshStandardMaterial({ ...base, roughness: .9, color: '#8a7a6a' })
     : new T.MeshStandardMaterial({ ...base, roughness: .75 });
+  // Le décor historique n'a pas toujours d'UV. Cette projection en trois axes
+  // lui applique quand même de vrais albédo PBR (écorce / feuillage), sans
+  // déformer les brindilles et les feuilles à la couture des anciens modèles.
+  if (kind === 'wood' || kind === 'veg') {
+    const tex = kind === 'wood' ? TEX.bark : TEX.foliage, scale = kind === 'wood' ? .42 : .68, blend = kind === 'wood' ? .86 : .26;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.projectedMap = { value: tex };
+      sh.vertexShader = 'varying vec3 vProjectedPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vProjectedPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform sampler2D projectedMap; varying vec3 vProjectedPos;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        #include <map_fragment>
+        vec3 tx0 = pow(texture2D(projectedMap, vProjectedPos.yz * ${scale.toFixed(2)}).rgb, vec3(2.2));
+        vec3 tx1 = pow(texture2D(projectedMap, vProjectedPos.xz * ${scale.toFixed(2)}).rgb, vec3(2.2));
+        vec3 tx2 = pow(texture2D(projectedMap, vProjectedPos.xy * ${scale.toFixed(2)}).rgb, vec3(2.2));
+        vec3 projectedAlbedo = (tx0 + tx1 + tx2) / 3.0;
+        diffuseColor.rgb *= mix(vec3(1.0), projectedAlbedo, ${blend.toFixed(2)});
+      `);
+    };
+    m.customProgramCacheKey = () => 'projected-' + kind + '-pbr-v1';
+  }
   return (NATM[kind] = m);
 }
 function natMesh(name, kind) { const g = natGeo(name); if (!g) return null; const m = new T.Mesh(g, natMat(kind)); m.castShadow = m.receiveShadow = true; return m; }
