@@ -54,7 +54,9 @@ const lamp = new T.PointLight('#ffd7a0', 0, 24, 1.5); scene.add(lamp);
 const DAY = { duration: 600, light: 1 };
 function updateDaylight() {
   if (G.mode !== 'open' || world.cave) return;
-  const a = ((G.time / DAY.duration + .12) % 1) * Math.PI * 2 - Math.PI * .5;
+  // Le monde libre s'ouvre au matin : la première découverte de la colonie se
+  // fait à la lumière du jour, puis le cycle poursuit naturellement sa course.
+  const a = ((G.time / DAY.duration + .25) % 1) * Math.PI * 2 - Math.PI * .5;
   const h = Math.sin(a), light = smoothstep(-.14, .2, h);
   DAY.light = light; G.daylight = light;
   SUN_DIR.set(Math.cos(a) * .62, Math.max(.07, h) * .9 + .12, Math.sin(a) * .62).normalize();
