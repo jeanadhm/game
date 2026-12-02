@@ -91,24 +91,24 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     const active = EN.list.filter(e => !e.dead && e.d.predator).length, eggs = EN.list.filter(e => !e.dead && e.d.egg).length, b = world.biome(P.pos.x, P.pos.z);
     OW.predT = 20 + Math.random() * 22;
     if (active >= 2 || b.pine + b.rock < .24) return;
-    const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 22;
+    const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 22, kind = b.rock > b.pine * .72 && Math.random() < .58 ? 'beetle' : 'spider';
     // À la tombée de la nuit, les pontes et sorties de chasse sont plus fréquentes.
-    if (!eggs && Math.random() < (G.daylight < .38 ? .82 : .48)) { spawnBrood(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r); return; }
-    const e = EN.spawn('spider', P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r, { wild: true });
+    if (!eggs && Math.random() < (G.daylight < .38 ? .82 : .48)) { spawnBrood(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r, kind); return; }
+    const e = EN.spawn(kind, P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r, { wild: true });
     e.home.set(e.pos.x, e.pos.y, e.pos.z);
-    HUD.feed('Une araignée-loup chasse dans le sous-bois');
+    HUD.feed(kind === 'beetle' ? 'Un carabe des mousses patrouille dans les pierres' : 'Une araignée-loup chasse dans le sous-bois');
   }
-  function spawnBrood(x, z) {
-    const egg = EN.spawn('egg', x, z, { hatchT: 32 + Math.random() * 22, wild: true });
-    HUD.feed('Ponte d’araignée repérée : détruis-la avant l’éclosion !');
+  function spawnBrood(x, z, hatchType = 'spider') {
+    const egg = EN.spawn('egg', x, z, { hatchType, hatchT: 32 + Math.random() * 22, wild: true });
+    HUD.feed(`Ponte de ${hatchType === 'beetle' ? 'carabes' : 'araignées'} repérée : détruis-la avant l’éclosion !`);
     return egg;
   }
   OW.hatchBrood = egg => {
     if (egg.dead || egg.despawn || OW.mode !== 'surface') return;
     egg.despawn = true;
-    const e = EN.spawn('spider', egg.pos.x + rand(-1.2, 1.2), egg.pos.z + rand(-1.2, 1.2), { wild: true });
+    const type = egg.hatchType === 'beetle' ? 'beetle' : 'spider', e = EN.spawn(type, egg.pos.x + rand(-1.2, 1.2), egg.pos.z + rand(-1.2, 1.2), { wild: true });
     e.home.set(e.pos.x, e.pos.y, e.pos.z);
-    HUD.feed('Une ponte éclot : une araignée-loup part chasser !');
+    HUD.feed(`Une ponte éclot : ${type === 'beetle' ? 'un carabe part patrouiller !' : 'une araignée-loup part chasser !'}`);
   };
   function spawnAt(c, type, r) {
     const a = Math.random() * 6.28, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
@@ -117,7 +117,7 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     return e;
   }
   function spawnAmb(x, z) {
-    const ant = buildAnt({ body: '#151311', gaster: '#0b0a09', head: .9, legLen: 1.05 }); ant.root.scale.setScalar(.75);
+    const ant = buildAnt({ body: '#151311', gaster: '#0b0a09', head: .84, legLen: 1.08, gasterScale: .78 }); ant.root.scale.setScalar(.75);
     const a = { ant, pos: new T.Vector3(x, world.groundAt(x, z, 99), z), vel: new T.Vector3(), yaw: 0, goal: null, carry: null, t: 0, hp: 22, dead: false, isWorker: true,
       damage(amt) { if (this.dead) return; this.hp -= amt; this.flee = 4; if (this.hp <= 0) { this.dead = true; scene.remove(this.ant.root); COL.player.workers = Math.max(1, COL.player.workers - 1); HUD.feed('Une de tes ouvrières a été tuée'); } } };
     ant.root.position.copy(a.pos); scene.add(ant.root); OW.amb.push(a);

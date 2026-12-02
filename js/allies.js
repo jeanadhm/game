@@ -50,7 +50,7 @@ const ORDERS = { follow: 'Suivre', hold: 'Tenir la position', free: 'Libre' };
   ALLY.spawnSquad = one => {
     if (!one) { ALLY.clear(); if (!G.squad) return; }
     for (const d of one ? [one] : DEFS) {
-      const ant = buildAnt({ body: d.body, gaster: d.gaster, head: d.head });
+      const ant = buildAnt({ body: d.body, gaster: d.gaster, head: d.head, legLen: d.legLen, gasterScale: d.gasterScale || 1.1 });
       const x = d.guardAt ? d.guardAt.x + Math.cos(d.ang || 0) * (d.guardAt.r + 2) : P.pos.x + d.slot * 1.8, z = d.guardAt ? d.guardAt.z + Math.sin(d.ang || 0) * (d.guardAt.r + 2) : P.pos.z + 1.5 + (d.row || 0) * 1.8;
       const a = {
         d, name: d.name, ant, isAlly: true, army: !!d.army, guard: !!d.guard, guardAt: d.guardAt || null, ring: Math.random() * 6.28, downT: 0, pos: new T.Vector3(x, world.groundAt(x, z, 99), z), vel: new T.Vector3(), yaw: P.yaw + Math.PI,
@@ -146,7 +146,7 @@ const ORDERS = { follow: 'Suivre', hold: 'Tenir la position', free: 'Libre' };
   // une alliée relevée retrouve un modèle neuf (la pose « à terre » est abandonnée)
   function rebuild(a) {
     scene.remove(a.ant.root);
-    const ant = buildAnt({ body: a.d.body, gaster: a.d.gaster, head: a.d.head });
+    const ant = buildAnt({ body: a.d.body, gaster: a.d.gaster, head: a.d.head, legLen: a.d.legLen, gasterScale: a.d.gasterScale || 1.1 });
     ant.root.position.copy(a.pos); ant.root.rotation.y = a.yaw; scene.add(ant.root);
     ant.onStep = a.ant.onStep;
     return ant;

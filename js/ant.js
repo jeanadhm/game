@@ -308,17 +308,70 @@ function buildSpider(o = {}) {
   };
 }
 
+// Carabe du sous-bois : coléoptère blindé à six pattes. Ses élytres séparés,
+// ses antennes et ses mandibules en font un prédateur lisible à l'échelle d'une fourmi.
+function buildBeetle(o = {}) {
+  const root = new T.Group(), body = new T.Group(); root.add(body); root.rotation.order = 'YXZ';
+  const mShell = new T.MeshPhysicalMaterial({ color: o.shell || '#193b2e', roughness: .23, metalness: .14, clearcoat: .92, clearcoatRoughness: .16, normalMap: TEX.chitinN, normalScale: new T.Vector2(.18, .18) });
+  const mUnder = chitinMat(o.body || '#161610', .46), mLeg = chitinMat('#100e09', .5), mEye = new T.MeshPhysicalMaterial({ color: '#060805', roughness: .04, metalness: .15, clearcoat: 1 });
+  const blob = (m, sx, sy, sz, x, y, z, p = body) => { const q = new T.Mesh(ANT.sph, m); q.scale.set(sx, sy, sz); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; p.add(q); return q; };
+  const thorax = blob(mUnder, .42, .27, .4, 0, .42, .08);
+  const head = blob(mUnder, .31, .22, .28, 0, .42, .5);
+  // Deux élytres avec un sillon central : reflet dur de carapace, dessous plus mat.
+  const left = blob(mShell, .31, .27, .53, -.17, .48, -.28), right = blob(mShell, .31, .27, .53, .17, .48, -.28);
+  left.rotation.z = -.06; right.rotation.z = .06;
+  const seam = new T.Mesh(limbGeo(.82, .014), mUnder); seam.rotation.z = Math.PI / 2; seam.position.set(0, .72, -.29); body.add(seam);
+  const legs = [], jaws = [];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const p = new T.Group(), z = .26 - i * .29; p.position.set(s * .23, .4, z); body.add(p);
+      const a = new T.Vector3(s * .5, -.12, (i - 1) * .13).normalize(), l1 = .42;
+      const up = new T.Mesh(limbGeo(l1, .038), mLeg); aim(up, a); up.castShadow = true; p.add(up);
+      const knee = new T.Group(); knee.position.copy(a).multiplyScalar(l1); p.add(knee);
+      const b = new T.Vector3(s * .34, -.32, i === 0 ? .18 : i === 2 ? -.16 : .02).normalize();
+      const low = new T.Mesh(limbGeo(.44, .027), mLeg); aim(low, b); low.castShadow = true; knee.add(low);
+      legs.push({ p, knee, phase: i * 1.05 + (s > 0 ? 0 : Math.PI) });
+    }
+    blob(mEye, .052, .052, .035, s * .14, .49, .68, head);
+    const jaw = new T.Group(); jaw.position.set(s * .12, .34, .69); body.add(jaw);
+    const v = new T.Vector3(s * .34, -.06, .22).normalize(), m = new T.Mesh(limbGeo(.22, .038), mLeg); aim(m, v); m.castShadow = true; jaw.add(m); jaws.push({ jaw, s });
+    const ant = new T.Group(); ant.position.set(s * .1, .52, .68); body.add(ant);
+    const a1 = new T.Mesh(limbGeo(.29, .014), mLeg); aim(a1, new T.Vector3(s * .4, .45, .48)); ant.add(a1);
+    ant.userData.phase = s; body.add(ant); legs.push({ antenna: ant, phase: s * .8 });
+  }
+  let time = Math.random() * 8, open = 0, targetOpen = .06, curl = 0, fade = 1;
+  const mats = [mShell, mUnder, mLeg], base = mats.map(m => ({ c: m.color.clone(), r: m.roughness }));
+  return {
+    root, body, head, gaster: thorax, mats, ik: false,
+    hit: [{ p: new T.Vector3(0, .46, .56), r: .28, head: true }, { p: new T.Vector3(0, .48, .05), r: .4 }, { p: new T.Vector3(0, .5, -.34), r: .5, rear: true }],
+    setOpen(v) { targetOpen = v; }, setLift() {}, setCurl(v) { curl = v; },
+    setBurn(k) { mats.forEach((m, i) => { m.color.copy(base[i].c).lerp(CHAR, k); m.roughness = lerp(base[i].r, .96, k); m.clearcoat = 1 - k; }); },
+    setFade(k) { if (fade === k) return; fade = k; for (const m of [...mats, mEye]) { m.transparent = k < 1; m.opacity = k; m.depthWrite = k > .5; } },
+    anim(dt, speed) {
+      time += dt * (1.7 + speed * 3); open += (targetOpen - open) * Math.min(1, dt * 16);
+      body.position.y = .025 + Math.abs(Math.sin(time * 1.7)) * .02 * Math.min(1, speed);
+      left.rotation.y = Math.sin(time * .9) * .012; right.rotation.y = -Math.sin(time * .9) * .012;
+      for (const L of legs) {
+        if (L.antenna) { L.antenna.rotation.y = Math.sin(time * 2.8 + L.phase) * .22; L.antenna.rotation.z = Math.sin(time * 1.7 + L.phase) * .13; continue; }
+        const step = Math.sin(time + L.phase) * Math.min(.28, speed * .1); L.p.rotation.y = step; L.knee.rotation.y = -step * .5; L.p.rotation.z = curl * (L.p.position.x < 0 ? -.8 : .8);
+      }
+      for (const j of jaws) j.jaw.rotation.y = j.s * open;
+    },
+  };
+}
+
 // Ponte d'araignée : grappe d'œufs mats enveloppée d'une fine soie. C'est une
 // cible stationnaire, visible et attaquable avant qu'elle ne donne naissance à un prédateur.
-function buildEggSack() {
+function buildEggSack(o = {}) {
   const root = new T.Group(), sack = new T.Group(); root.add(sack);
-  const mEgg = new T.MeshPhysicalMaterial({ color: '#cbbda3', roughness: .72, clearcoat: .08, clearcoatRoughness: .8 });
-  const mSilk = new T.MeshPhysicalMaterial({ color: '#c9d1c1', roughness: .42, transparent: true, opacity: .34, depthWrite: false, side: T.DoubleSide });
+  const beetle = o.kind === 'beetle';
+  const mEgg = new T.MeshPhysicalMaterial({ color: beetle ? '#d4a650' : '#cbbda3', roughness: beetle ? .45 : .72, clearcoat: beetle ? .42 : .08, clearcoatRoughness: .8 });
+  const mSilk = new T.MeshPhysicalMaterial({ color: beetle ? '#332719' : '#c9d1c1', roughness: .42, transparent: !beetle, opacity: beetle ? 1 : .34, depthWrite: false, side: T.DoubleSide });
   const eggGeo = new T.SphereGeometry(1, 14, 10); eggGeo.userData.keep = true;
   const shell = new T.Mesh(new T.SphereGeometry(1, 18, 12), mSilk); shell.scale.set(.75, .36, .62); shell.castShadow = shell.receiveShadow = true; sack.add(shell);
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4, r = i < 2 ? .12 : .23 + (i % 3) * .08;
-    const e = new T.Mesh(eggGeo, mEgg); e.scale.set(.15, .12, .15); e.position.set(Math.cos(a) * r, .16 + (i % 2) * .08, Math.sin(a) * r); e.castShadow = e.receiveShadow = true; sack.add(e);
+    const e = new T.Mesh(eggGeo, mEgg); e.scale.set(beetle ? .18 : .15, .12, beetle ? .13 : .15); e.position.set(Math.cos(a) * r, .16 + (i % 2) * .08, Math.sin(a) * r); e.castShadow = e.receiveShadow = true; sack.add(e);
   }
   let time = Math.random() * 6, fade = 1, curl = 0;
   const mats = [mEgg, mSilk], base = mats.map(m => ({ c: m.color.clone(), r: m.roughness }));

@@ -1,15 +1,16 @@
 'use strict';
 // Colonie Noire · fourmis rouges : types, IA (patrouille, alerte, poursuite, attaque, crachat, vol), Méga-soldate, boss
 const ETYPES = {
-  scout:   { name: 'Éclaireuse', hp: 45,   speed: 5.4, dmg: 8,  reach: 1.7, cd: .85, scale: .92, sight: 28, body: '#6e1608', gaster: '#2e0904', head: .95, legLen: 1.12 },
-  soldier: { name: 'Soldate',    hp: 130,  speed: 3.7, dmg: 17, reach: 2.2, cd: 1.2, scale: 1.3, sight: 24, body: '#8a200d', gaster: '#3a0d06', head: 1.45 },
+  scout:   { name: 'Éclaireuse', hp: 45,   speed: 5.4, dmg: 8,  reach: 1.7, cd: .85, scale: .92, sight: 28, body: '#6e1608', gaster: '#2e0904', head: .95, legLen: 1.12, gasterScale: .82 },
+  soldier: { name: 'Soldate',    hp: 130,  speed: 3.7, dmg: 17, reach: 2.2, cd: 1.2, scale: 1.3, sight: 24, body: '#8a200d', gaster: '#3a0d06', head: 1.45, gasterScale: 1.12 },
   spitter: { name: 'Cracheuse',  hp: 65,   speed: 3.5, dmg: 10, reach: 1.7, cd: 1.8, scale: 1.02, sight: 32, body: '#94300f', gaster: '#c96a1c', ranged: true },
   flyer:   { name: 'Ailée',      hp: 50,   speed: 7,   dmg: 10, reach: 1.6, cd: 1.4, scale: .95, sight: 40, body: '#7a1a0a', gaster: '#3a0c06', head: 1, fly: true, nectar: 2 },
   mega:    { name: 'Méga-soldate', hp: 700, speed: 3.1, dmg: 26, reach: 3.4, cd: 1.6, scale: 2.3, sight: 34, body: '#4a0d06', gaster: '#1e0503', head: 1.7, armored: true, nectar: 8 },
-  worker:  { name: 'Ouvrière',   hp: 25,   speed: 4.6, dmg: 4,  reach: 1.4, cd: 1,   scale: .75, sight: 16, body: '#7a1a0a', gaster: '#2e0904', head: .9, nectar: 1 },
+  worker:  { name: 'Ouvrière',   hp: 25,   speed: 4.6, dmg: 4,  reach: 1.4, cd: 1,   scale: .75, sight: 16, body: '#7a1a0a', gaster: '#2e0904', head: .9, legLen: 1.06, gasterScale: .82, nectar: 1 },
   queen:   { name: 'Reine',      hp: 1300, speed: 0,   dmg: 22, reach: 5,   cd: 1.6, scale: 4.2, sight: 40, body: '#7a1a0a', gaster: '#2e0904', head: 1.1, queen: true, nectar: 20 },
   boss:    { name: 'Major Ignis', hp: 1800, speed: 4.4, dmg: 28, reach: 3.9, cd: 1.3, scale: 3.2, sight: 90, body: '#7a1309', gaster: '#250603', head: 1.6, boss: true },
   spider:  { name: 'Araignée-loup', hp: 210, speed: 4.25, dmg: 23, reach: 2.45, cd: 1.05, scale: 1.7, sight: 35, body: '#261a12', gaster: '#3d2a1b', predator: true, nectar: 5 },
+  beetle:  { name: 'Carabe des mousses', hp: 320, speed: 3.15, dmg: 29, reach: 2.65, cd: 1.25, scale: 1.85, sight: 30, body: '#171811', shell: '#173d2c', predator: true, beetle: true, nectar: 8 },
   egg:     { name: 'Ponte de prédateur', hp: 75, speed: 0, dmg: 0, reach: 0, cd: 9, scale: 1, sight: 0, egg: true, nectar: 3 },
 };
 const EN = { list: [], flowT: 0 };
@@ -20,7 +21,7 @@ const EN = { list: [], flowT: 0 };
 
   EN.clear = () => { for (const e of EN.list) { scene.remove(e.ant.root); e.ant.mats.forEach(m => m.dispose()); } EN.list = []; };
   EN.spawn = (type, x, z, o = {}) => {
-    const d = ETYPES[type], a = d.egg ? buildEggSack() : d.predator ? buildSpider({ body: o.body || d.body, gaster: o.gaster || d.gaster }) : buildAnt({ body: o.body || d.body, gaster: o.gaster || d.gaster, head: d.head, legLen: d.legLen, wings: d.fly, gasterScale: d.queen ? 2 : undefined });
+    const d = ETYPES[type], a = d.egg ? buildEggSack({ kind: o.hatchType }) : d.beetle ? buildBeetle({ body: o.body || d.body, shell: o.shell || d.shell }) : d.predator ? buildSpider({ body: o.body || d.body, gaster: o.gaster || d.gaster }) : buildAnt({ body: o.body || d.body, gaster: o.gaster || d.gaster, head: d.head, legLen: d.legLen, wings: d.fly, gasterScale: d.queen ? 2 : d.gasterScale });
     a.root.scale.setScalar(d.scale); scene.add(a.root);
     if (d.armored) for (const m of a.mats) { m.clearcoat = 1; m.roughness = .18; m.metalness = .25; }
     [x, z] = world.openNear(x, z, d.scale);
@@ -94,7 +95,7 @@ const EN = { list: [], flowT: 0 };
     SFX.kill(); G.stats.kills++; if (head) G.stats.heads++;
     if (e.col) { const c = COL.get(e.col); if (c) { const k = e.type === 'worker' ? 'workers' : 'soldiers'; c[k] = Math.max(0, c[k] - 1); } }
     const nc = e.d.nectar || (e.type === 'scout' ? 1 : e.d.boss ? 0 : 2); if (nc) addNectar(nc);
-    HUD.feed(e.d.egg ? `Ponte détruite : aucune araignée n'éclora  +${nc} nectar` : e.d.name + (head ? ' · tir à la tête' : '') + (nc ? `  +${nc} nectar` : ''));
+    HUD.feed(e.d.egg ? `Ponte de ${e.hatchType === 'beetle' ? 'carabes' : 'araignées'} détruite : aucune éclosion  +${nc} nectar` : e.d.name + (head ? ' · tir à la tête' : '') + (nc ? `  +${nc} nectar` : ''));
     if (!e.d.boss && !e.d.queen && !e.d.egg) { const r = Math.random(); if (r < .3 || e.d.armored) PK.spawn('heal', e.pos.x, e.pos.z); else if (r < .42) PK.spawn('seed', e.pos.x, e.pos.z); else if (r < .5) PK.spawn('armor', e.pos.x, e.pos.z); }
     G.event('kill', e);
   };
