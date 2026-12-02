@@ -247,7 +247,7 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
     });
     // Axe sans obstacle entre l'entrée, le carrefour et la chambre royale.
     const safeRoutes = [[0, -48], [0, -44], [0, -14], [0, -6], [0, 22], [0, 30]];
-    return { id: 'nid_' + c.id, chapter: c.player ? 'Ta fourmilière' : 'Assaut', name: c.name, type: 'cave', size: 110, seed: 31 + c.x, shapes, fungus, seeds, nursery, rooms, roots: 50, safeRoutes, safeRadius: 3.25,
+    return { id: 'nid_' + c.id, chapter: c.player ? 'Ta fourmilière' : 'Assaut', name: c.name, type: 'cave', size: 110, seed: 31 + c.x, shapes, fungus, seeds, nursery, rooms, roots: 50, safeRoutes, safeRadius: 3.25, safeWalkRadius: 2.15,
       start: { x: 0, z: -42, yaw: Math.PI }, exit: { x: 0, z: -48, r: 2.6 }, enemies: [], pickups: [], events: [], objective: () => '', target: () => null };
   };
 })();

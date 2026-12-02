@@ -116,6 +116,22 @@ class World {
     const H = hs / ws, base = NOISE.fbm(x / 30 + 7, z / 30, 3) * 1.6, w2 = w * w;
     let f = base + H * .5 * (1 - Math.sqrt(Math.max(0, 1 - w2 * w2))) + NOISE.fbm(x / 2.5, z / 2.5, 2) * .12 * (1 - w);
     let c = base + H - H * .5 * (1 - Math.sqrt(Math.max(0, 1 - w2))) - Math.max(0, NOISE.fbm(x / 1.8 + 3, z / 1.8, 2)) * 1.1 * (1 - w);
+    // Dans une fourmilière, la voie qui mène de l'entrée à la reine ne doit
+    // jamais dépendre du bruit du relief : celui-ci pouvait former une petite
+    // arête traitée comme un mur par le raycast. On y taille une galerie
+    // centrale continue, avec sol régulier et hauteur libre garantie.
+    const route = L.safeRoutes || EMPTY, walkR = L.safeWalkRadius || 0;
+    let inRoyalPassage = false;
+    for (let i = 0; i < route.length - 1; i++) {
+      const a = route[i], b = route[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], d2 = dx * dx + dz * dz || 1;
+      const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / d2, 0, 1);
+      if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) <= walkR) { inRoyalPassage = true; break; }
+    }
+    if (inRoyalPassage) {
+      f = base;
+      c = Math.max(c, f + 4.8);
+      w = Math.min(w, .08);
+    }
     if (f > c) f = c = (f + c) / 2;
     return { f, c, w };
   }
