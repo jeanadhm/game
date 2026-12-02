@@ -60,7 +60,7 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
     VM.mBase = .12;
   };
   P.spawn = L => {
-    const s = L.start; P.pos.set(s.x, world.groundAt(s.x, s.z, 99), s.z); P.vel.set(0, 0, 0); P.yaw = s.yaw; P.pitch = 0;
+    const s = L.start, free = world.openNear(s.x, s.z, 1); P.pos.set(free[0], world.groundAt(free[0], free[1], 99), free[1]); P.vel.set(0, 0, 0); P.yaw = s.yaw; P.pitch = 0;
     P.up.set(0, 1, 0); P.fwd.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)); P.onGround = true;
     P.camQ.setFromEuler(new T.Euler(0, s.yaw, 0, 'YXZ'));
     P.dead = false; P.cd = 0; P.biteT = 0;

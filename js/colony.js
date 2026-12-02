@@ -245,7 +245,9 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
       if (type === 'champignon') fungus.push({ x, z, n: 24, r: 6, color: '#7dff8a', light: i < 3 });
       if (type === 'caserne') fungus.push({ x, z, n: 6, color: '#ffd37a' });
     });
-    return { id: 'nid_' + c.id, chapter: c.player ? 'Ta fourmilière' : 'Assaut', name: c.name, type: 'cave', size: 110, seed: 31 + c.x, shapes, fungus, seeds, nursery, rooms, roots: 50,
+    // Axe sans obstacle entre l'entrée, le carrefour et la chambre royale.
+    const safeRoutes = [[0, -48], [0, -44], [0, -14], [0, -6], [0, 22], [0, 30]];
+    return { id: 'nid_' + c.id, chapter: c.player ? 'Ta fourmilière' : 'Assaut', name: c.name, type: 'cave', size: 110, seed: 31 + c.x, shapes, fungus, seeds, nursery, rooms, roots: 50, safeRoutes, safeRadius: 3.25,
       start: { x: 0, z: -42, yaw: Math.PI }, exit: { x: 0, z: -48, r: 2.6 }, enemies: [], pickups: [], events: [], objective: () => '', target: () => null };
   };
 })();

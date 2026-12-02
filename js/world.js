@@ -724,7 +724,24 @@ class World {
   // --- décor des galeries
   decorCave(rng) {
     const L = this.L, g = this.group;
-    const openSpot = (cx, cz, rad) => { for (let k = 0; k < 20; k++) { const a = rng() * 6.28, d = rng() * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (this.wAt(x, z) < .55) return [x, z]; } return [cx, cz]; };
+    // Le couloir principal d'une fourmilière est sacré : aucun caillou, arche
+    // ou racine ne doit pouvoir fermer l'entrée ni le passage vers la Reine.
+    const route = L.safeRoutes || EMPTY, routeR = L.safeRadius || 0;
+    const onRoute = (x, z, margin = 0) => {
+      for (let i = 0; i < route.length - 1; i++) {
+        const a = route[i], b = route[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], q = dx * dx + dz * dz || 1;
+        const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / q, 0, 1);
+        if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < routeR + margin) return true;
+      }
+      return false;
+    };
+    const openSpot = (cx, cz, rad, margin = 0) => {
+      for (let k = 0; k < 48; k++) {
+        const a = rng() * 6.28, d = rng() * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+        if (this.wAt(x, z) < .55 && !onRoute(x, z, margin)) return [x, z];
+      }
+      return null;
+    };
     // champignons lumineux
     const lights = [];
     for (const f of L.fungus || EMPTY) {
@@ -734,10 +751,10 @@ class World {
       const fg = natGeo('fungus');
       if (fg) {
         const fm = new T.MeshStandardMaterial({ vertexColors: true, color: col.clone().lerp(new T.Color('#ffffff'), .3), emissive: col, emissiveIntensity: .55, roughness: .4 });
-        for (let i = 0; i < Math.ceil((f.n || 10) / 3); i++) { const [x, z] = openSpot(f.x, f.z, f.r || 4), m = new T.Mesh(fg, fm), k = .9 + rng() * 1.3; m.scale.setScalar(k); m.position.set(x, this.floorAt(x, z) - .05, z); m.rotation.y = rng() * 6.28; g.add(m); }
+        for (let i = 0; i < Math.ceil((f.n || 10) / 3); i++) { const spot = openSpot(f.x, f.z, f.r || 4); if (!spot) continue; const [x, z] = spot, m = new T.Mesh(fg, fm), k = .9 + rng() * 1.3; m.scale.setScalar(k); m.position.set(x, this.floorAt(x, z) - .05, z); m.rotation.y = rng() * 6.28; g.add(m); }
       }
       for (let i = 0; i < (fg ? 0 : (f.n || 10)); i++) {
-        const [x, z] = openSpot(f.x, f.z, f.r || 4), y = this.floorAt(x, z), h = .3 + rng() * 1.1, r = .15 + rng() * .5;
+        const spot = openSpot(f.x, f.z, f.r || 4); if (!spot) continue; const [x, z] = spot, y = this.floorAt(x, z), h = .3 + rng() * 1.1, r = .15 + rng() * .5;
         const st = new T.Mesh(limbGeo(h, .05 + r * .15), stM); st.rotation.z = Math.PI / 2 + (rng() - .5) * .4; st.position.set(x, y, z); g.add(st);
         const cp = new T.Mesh(ANT.sph, capM); cp.scale.set(r, r * .45, r); cp.position.set(x, y + h, z); g.add(cp);
       }
@@ -749,7 +766,7 @@ class World {
     const rootM = new T.MeshStandardMaterial({ color: '#5a3b22', roughness: .9 });
     for (let i = 0; i < (L.roots || 60); i++) {
       const s = L.shapes[Math.floor(rng() * L.shapes.length)];
-      const [x, z] = s.b ? openSpot(lerp(s.a[0], s.b[0], rng()), lerp(s.a[1], s.b[1], rng()), s.r * .6) : openSpot(s.x, s.z, s.r * .8);
+      const spot = s.b ? openSpot(lerp(s.a[0], s.b[0], rng()), lerp(s.a[1], s.b[1], rng()), s.r * .6, .6) : openSpot(s.x, s.z, s.r * .8, .6); if (!spot) continue; const [x, z] = spot;
       const c = this.ceilAt(x, z), f = this.floorAt(x, z), len = Math.min(c - f - 1.6, 1 + rng() * 4); if (len < .6) continue;
       const nr = natMesh('root_' + (i % 3), 'wood');
       if (nr) { nr.scale.set(len * .9, len, len * .9); nr.position.set(x, c + .25, z); nr.rotation.y = rng() * 6.28; nr.castShadow = false; g.add(nr); continue; }
@@ -762,7 +779,7 @@ class World {
       for (const [p, q] of [[t.a, t.b], [t.b, t.a]]) {
         const room = L.shapes.find(r => !r.b && Math.hypot(r.x - p[0], r.z - p[1]) < .5); if (!room) continue;
         const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz), d = room.r - .8; if (l < d + 2) continue;
-        const x = p[0] + dx / l * d, z = p[1] + dz / l * d, m = natMesh('arch', 'wood');
+        const x = p[0] + dx / l * d, z = p[1] + dz / l * d; if (onRoute(x, z, t.r * 2.4)) continue; const m = natMesh('arch', 'wood');
         m.scale.setScalar(t.r * 2.3); m.position.set(x, this.floorAt(x, z) - .1, z); m.rotation.y = Math.atan2(dx, dz); g.add(m); this.raster(m);
       }
     }
@@ -770,24 +787,31 @@ class World {
     const rgeo = this.rockGeo(3 + (L.seed || 1)), rmat = new T.MeshStandardMaterial({ color: '#6c5a48', map: TEX.rock, normalMap: TEX.rockN, roughness: .9 });
     for (let i = 0; i < (L.rockCount || 30); i++) {
       const s = L.shapes[Math.floor(rng() * L.shapes.length)];
-      const [x, z] = s.b ? openSpot(lerp(s.a[0], s.b[0], rng()), lerp(s.a[1], s.b[1], rng()), s.r * .5) : openSpot(s.x, s.z, s.r * .85);
-      const k = .3 + rng() * (s.b ? .5 : 1.3), y = this.floorAt(x, z);
+      const k = .3 + rng() * (s.b ? .5 : 1.3), spot = s.b ? openSpot(lerp(s.a[0], s.b[0], rng()), lerp(s.a[1], s.b[1], rng()), s.r * .5, k + .8) : openSpot(s.x, s.z, s.r * .85, k + .8); if (!spot) continue; const [x, z] = spot;
+      const y = this.floorAt(x, z);
       const m = natMesh('rock_' + (i % 5), 'cave') || new T.Mesh(rgeo, rmat); m.scale.setScalar(k); m.position.set(x, y - k * .2, z); m.rotation.y = rng() * 6; g.add(m);
       this.raster(m);
     }
     // réserves de graines
     const seedM = [new T.MeshStandardMaterial({ color: '#c9a46a', roughness: .5 }), new T.MeshStandardMaterial({ color: '#a8783a', roughness: .45 })];
     for (const sd of L.seeds || EMPTY) for (let i = 0; i < sd.n; i++) {
-      const [x, z] = openSpot(sd.x, sd.z, sd.r), k = .45 + rng() * .5;
+      const spot = openSpot(sd.x, sd.z, sd.r); if (!spot) continue; const [x, z] = spot, k = .45 + rng() * .5;
       const m = natMesh('seed', 'soft') || new T.Mesh(ANT.sph, seedM[i % 2]); if (m.geometry === ANT.sph) m.scale.set(k * 1.2, k * .7, k * .8); else m.scale.setScalar(k * 1.1); m.position.set(x, this.floorAt(x, z) + k * .5, z); m.rotation.y = rng() * 6; g.add(m);
     }
     // œufs et larves (nurserie)
     const eggM = new T.MeshPhysicalMaterial({ color: '#f3ead2', roughness: .35, clearcoat: .6, transmission: 0 });
     for (const nu of L.nursery || EMPTY) for (let i = 0; i < nu.n; i++) {
-      const [x, z] = openSpot(nu.x, nu.z, nu.r), y = this.floorAt(x, z);
+      const spot = openSpot(nu.x, nu.z, nu.r); if (!spot) continue; const [x, z] = spot, y = this.floorAt(x, z);
       const ne = natMesh(i % 3 ? 'egg' : 'larva', 'soft'); if (ne) { ne.scale.setScalar(i % 3 ? .3 : .55); ne.position.set(x, y + (i % 3 ? .18 : .12), z); ne.rotation.y = rng() * 6; g.add(ne); continue; }
       if (i % 3) { const m = new T.Mesh(ANT.sph, eggM); m.scale.set(.22, .2, .32); m.position.set(x, y + .2, z); m.rotation.y = rng() * 6; g.add(m); }
       else { const m = new T.Mesh(new T.TorusGeometry(.4, .22, 10, 16, 4.2), eggM); m.position.set(x, y + .25, z); m.rotation.set(Math.PI / 2, 0, rng() * 6); g.add(m); }
+    }
+    // Sécurité supplémentaire : on efface la collision de tout décor déjà
+    // rasterisé sur le chemin protégé (anciennes arches, futures variantes).
+    if (route.length > 1) for (let rr = 0; rr < this.on; rr++) for (let cc = 0; cc < this.on; cc++) {
+      const x = -this.half + cc * this.ores, z = -this.half + rr * this.ores;
+      if (!onRoute(x, z)) continue;
+      const i = rr * this.on + cc; this.otop[i] = -1e9; this.obot[i] = 1e9; this.opass[i] = 0;
     }
   }
 }
