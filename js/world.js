@@ -49,6 +49,9 @@ class World {
     this.hash = new Map(); this.cols = []; this.flowers = []; this.climb = new Map();
     this.ores = .25; this.on = Math.round(S / this.ores) + 1;
     this.otop = new Float32Array(this.on * this.on).fill(-1e9); this.obot = new Float32Array(this.on * this.on).fill(1e9);
+    // Les brindilles sont des surfaces à enjamber, pas des murs. Cette couche
+    // conserve leur hauteur sans les confondre avec un rocher ou une paroi.
+    this.opass = new Uint8Array(this.on * this.on);
     this.buildGround();
     const rng = mkRng(L.seed || 1);
     if (this.cave) this.decorCave(rng); else this.decorSurface(rng);
@@ -183,7 +186,7 @@ class World {
     return d2 < (c.r * .85) ** 2 ? c.top : -1e9;
   }
   // grille fine des objets solides : hauteur du dessus et du dessous, obtenue en rastérisant leurs triangles
-  raster(mesh) {
+  raster(mesh, passable = false) {
     mesh.updateMatrixWorld(true);
     this.addClimb(mesh);
     const g = mesh.geometry, pa = g.attributes.position, ix = g.index, M = mesh.matrixWorld, n = this.on, r = this.ores, h = this.half;
@@ -200,6 +203,7 @@ class World {
         if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
         const y = l1 * a.y + l2 * b.y + l3 * c.y, i = rr * n + cc;
         if (y > this.otop[i]) this.otop[i] = y; if (y < this.obot[i]) this.obot[i] = y;
+        if (passable) this.opass[i] = 1;
       }
     }
   }
@@ -220,7 +224,7 @@ class World {
       // Les décors importés (bois, rochers, fourmilières) ne possèdent pas tous
       // un colliseur cylindrique. On teste donc le volume bas du corps dans le
       // raster exact des meshes, et les colliseurs simples utilisés par le décor.
-      if (this.solidAt(x, p.y + .14 * s, z) || this.solidAt(x, p.y + .46 * s, z)) return false;
+      if (!this.passAt(x, z) && (this.solidAt(x, p.y + .14 * s, z) || this.solidAt(x, p.y + .46 * s, z))) return false;
       for (const c of this.near(x, z)) {
         if (c.leaf) continue;
         const top = this.topAt(c, x, z);
@@ -307,6 +311,10 @@ class World {
   }
   objTop(x, z) { return this.oSamp(this.otop, x, z, -1e9); }
   objBot(x, z) { return this.oSamp(this.obot, x, z, 1e9); }
+  passAt(x, z) {
+    const c = Math.round((x + this.half) / this.ores), r = Math.round((z + this.half) / this.ores);
+    return c >= 0 && r >= 0 && c < this.on && r < this.on && !!this.opass[r * this.on + c];
+  }
   solidAt(x, y, z) { const t = this.objTop(x, z); return t > -1e8 && y < t && y > this.objBot(x, z) - .05; }
   groundAt(x, z, y) {
     let g = this.floorAt(x, z);
@@ -316,7 +324,7 @@ class World {
   }
   walkable(x, z, y, step) {
     if (this.wAt(x, z) > .7) return false;
-    { const t = this.objTop(x, z); if (t > y + step && this.objBot(x, z) < y + .9) return false; }
+    { const t = this.objTop(x, z); if (!this.passAt(x, z) && t > y + step && this.objBot(x, z) < y + .9) return false; }
     for (const c of this.near(x, z)) {
       if (c.leaf) continue;
       const top = this.topAt(c, x, z);
@@ -489,7 +497,7 @@ class World {
     const nm = natMesh(dry ? 'leaf_dry' : 'leaf_green', 'veg');
     if (nm) {
       nm.scale.set(s * .72, s * .45, s); nm.position.set(x, y, z); nm.rotation.set(-pitch, yaw, 0, 'YXZ'); this.group.add(nm);
-      this.raster(nm); return;
+      this.raster(nm, true); return;
     }
     const m = new T.Mesh(geo, new T.MeshStandardMaterial({ map: TEX.leaf, color: col, side: T.DoubleSide, roughness: .75 }));
     m.scale.set(s * .7, s * .5, s); m.position.set(x, y, z); m.rotation.set(-pitch, yaw, 0, 'YXZ'); m.receiveShadow = m.castShadow = true; this.group.add(m);
@@ -631,12 +639,12 @@ class World {
     const nm = natMesh('twig_' + (len > 18 ? 1 : 0), 'wood');
     if (nm) {
       nm.scale.setScalar(len); nm.rotation.y = rot; nm.position.set(x - Math.sin(rot) * len / 2, this.floorAt(x, z) - .12, z - Math.cos(rot) * len / 2);
-      this.group.add(nm); this.raster(nm); return;
+      this.group.add(nm); this.raster(nm, true); return;
     }
     const g = new T.Mesh(new T.CylinderGeometry(r * .8, r, len, 10), new T.MeshStandardMaterial({ color: '#5a3e22', map: TEX.rock, roughness: .95 }));
     g.rotation.set(0, rot, Math.PI / 2, 'YXZ');
     const y = this.floorAt(x, z) + r * .7; g.position.set(x, y, z); g.castShadow = g.receiveShadow = true; this.group.add(g);
-    this.raster(g);
+    this.raster(g, true);
   }
   anthill(m) {
     const y = this.floorAt(m.x, m.z);
@@ -644,12 +652,11 @@ class World {
     hole.rotation.x = -Math.PI / 2; hole.position.set(m.x, y + .08, m.z); this.group.add(hole);
     const glow = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color: '#ff5a1f', transparent: true, opacity: .35, depthWrite: false, blending: T.AdditiveBlending }));
     glow.scale.set(7, 7, 1); glow.position.set(m.x, y + 1.2, m.z); this.group.add(glow);
-    const dome = natMesh('anthill', 'misc'); if (dome) { const R = m.r * 1.08; dome.scale.set(R, m.h / .42 * 1.02, R); dome.position.set(m.x, this.floorAt(m.x + m.r * 1.15, m.z) - .3, m.z); this.group.add(dome); this.raster(dome); }
-    const rim = natMesh('nest_rim', 'misc'); if (rim && !dome) { rim.scale.setScalar(2.7); rim.position.set(m.x, y - .1, m.z); this.group.add(rim); this.raster(rim); }
-    // Le dôme était seulement rendu/rastérisé, sans colliseur latéral : on pouvait
-    // le traverser selon l'angle d'approche. L'ouverture centrale reste libre.
-    const shell = this.addCol(m.x, m.z, m.r * 1.03, y + m.h, y - .2);
-    shell.dome = { y0: y - .2, h: m.h + .2, R: m.r * 1.03, holeR: 2.6 };
+    // Le relief porte déjà le dôme. Ses brindilles modélisées restent donc un
+    // décor franchissable : la fourmi marche sur la fourmilière, sans se heurter
+    // à chaque aiguille de pin ni traverser le relief.
+    const dome = natMesh('anthill', 'misc'); if (dome) { const R = m.r * 1.08; dome.scale.set(R, m.h / .42 * 1.02, R); dome.position.set(m.x, this.floorAt(m.x + m.r * 1.15, m.z) - .3, m.z); this.group.add(dome); }
+    const rim = natMesh('nest_rim', 'misc'); if (rim && !dome) { rim.scale.setScalar(2.7); rim.position.set(m.x, y - .1, m.z); this.group.add(rim); }
     // granules rouges du dôme
     const rg = this.rockGeo(99), im = new T.InstancedMesh(rg, new T.MeshStandardMaterial({ color: '#8a4a2c', roughness: .9 }), 420);
     const mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = new T.Vector3(), p = new T.Vector3(), r = mkRng(5);

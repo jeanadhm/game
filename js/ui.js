@@ -32,7 +32,7 @@ const UI = { tab: 'reine' };
       h += `<p>${c.eggs.length ? `${c.eggs.length} œuf${c.eggs.length > 1 ? 's' : ''} en couvaison, prochaine éclosion dans ${next} s.` : 'Aucun œuf en couvaison.'}</p>`;
       h += '<div class="ratio"><b>Ce que la Reine doit pondre</b>' + [['Ouvrières', 0, 'récoltent la nourriture'], ['Soldates', 1, 'défendent et partent en guerre'], ['Éclaireuses', 2, 'rapides, repèrent les colonies']].map(([n, i, d]) =>
         `<label>${n} <small>${d}</small><input type="range" min="0" max="10" step="1" value="${Math.round(c.ratio[i] * 10)}" data-ratio="${i}"></label>`).join('') + '</div>';
-      h += nearQueen() ? `<div class="row">${btn('feed', 'Nourrir · 1 œuf', c.food < 10, 1)}${btn('feed', 'Nourrir · 5 œufs', c.food < 50, 5)}</div>` : '<p class="hint">Pour nourrir la Reine, va la voir dans la chambre royale de ta fourmilière (entrée au sommet du dôme, touche E).</p>';
+      h += nearQueen() ? `<div class="row">${btn('feed', 'Nourrir · 1 œuf', c.food < 10, 1)}${btn('feed', 'Nourrir · 5 œufs', c.food < 50, 5)}${btn('feed', 'Nourrir · jusqu’à 25 œufs', c.food < 10, 25)}</div>` : '<p class="hint">Pour nourrir la Reine, va la voir dans la chambre royale de ta fourmilière (entrée au sommet du dôme, touche E).</p>';
     } else if (t === 'chambres') {
       h += `<p class="lead">Les ouvrières creusent les chambres. ${c.chambers.length} / ${CHAMBER_SLOTS.length} chambres.</p><div class="list">`;
       h += c.chambers.map((k, i) => `<div class="card"><b>${CHAMBERS[k].name}</b><span>${CHAMBERS[k].desc}</span></div>`).join('') || '<p>Aucune chambre pour l\'instant, à part l\'entrée, le carrefour et la chambre royale.</p>';
@@ -40,9 +40,9 @@ const UI = { tab: 'reine' };
     } else if (t === 'armee') {
       const army = ALLY.list.filter(a => a.army).length, targets = COL.list.filter(o => !o.player && o.alive && o.known);
       h += `<p class="lead">Soldates au nid : <b>${c.soldiers}</b>. Armée avec toi : <b>${army}</b>.</p>`;
-      h += atHome() ? `<div class="row">${btn('levy', 'Lever 3 soldates', c.soldiers < 1, 3)}${btn('levy', 'Lever 8 soldates', c.soldiers < 1, 8)}${btn('disband', 'Renvoyer l\'armée au nid', !army)}</div>` : `<p class="hint">Rejoins ta fourmilière pour lever une armée. ${army ? btn('disband', 'Renvoyer l\'armée au nid', false) : ''}</p>`;
+      h += atHome() ? `<div class="row">${btn('levy', 'Lever 3 soldates', c.soldiers < 1, 3)}${btn('levy', 'Lever 8 soldates', c.soldiers < 1, 8)}${btn('levy', 'Lever 20 soldates', c.soldiers < 1, 20)}${btn('disband', 'Renvoyer l\'armée au nid', !army)}</div>` : `<p class="hint">Rejoins ta fourmilière pour lever une armée. ${army ? btn('disband', 'Renvoyer l\'armée au nid', false) : ''}</p>`;
       h += '<p><b>Envoyer des soldates attaquer seules</b> (bataille calculée à l\'arrivée)</p>';
-      h += targets.length ? '<div class="list">' + targets.map(o => `<div class="card"><b style="color:${o.species.color}">${esc(o.name)}</b><span>${o.status === 'guerre' ? 'En guerre' : o.status === 'alliee' ? 'Alliée' : 'Neutre'} · environ ${o.soldiers} soldates · ${Math.round(Math.hypot(o.x - c.x, o.z - c.z))} m</span>${o.status === 'alliee' ? '' : btn('send', `Envoyer ${Math.min(10, c.soldiers)} soldates`, c.soldiers < 1, o.id)}</div>`).join('') + '</div>' : '<p>Aucune colonie connue : explore le monde.</p>';
+      h += targets.length ? '<div class="list">' + targets.map(o => `<div class="card"><b style="color:${o.species.color}">${esc(o.name)}</b><span>${o.status === 'guerre' ? 'En guerre' : o.status === 'alliee' ? 'Alliée' : 'Neutre'} · environ ${o.soldiers} soldates · ${Math.round(Math.hypot(o.x - c.x, o.z - c.z))} m</span>${o.status === 'alliee' ? '' : `<div class="row">${btn('send', `Envoyer ${Math.min(10, c.soldiers)}`, c.soldiers < 1, o.id + '|10')}${btn('send', `Envoyer ${Math.min(50, c.soldiers)}`, c.soldiers < 1, o.id + '|50')}${btn('send', `Envoyer ${Math.min(100, c.soldiers)}`, c.soldiers < 1, o.id + '|100')}</div>`}</div>`).join('') + '</div>' : '<p>Aucune colonie connue : explore le monde.</p>';
       const moves = COL.armies.filter(a => a.own || a.to.player);
       if (moves.length) h += '<p><b>Armées en marche</b></p><ul>' + moves.map(a => `<li>${a.own ? `${a.n} de tes soldates vers les ${esc(a.to.name)}` : `<span class="warn">Raid des ${esc(a.from.name)} (${a.n}) vers ta fourmilière</span>`} · ${Math.round(Math.hypot(a.to.x - a.x, a.to.z - a.z) / 3.2)} s</li>`).join('') + '</ul>';
     } else if (t === 'diplo') {
@@ -65,13 +65,13 @@ const UI = { tab: 'reine' };
   $('colBody').addEventListener('input', e => { const i = e.target.dataset.ratio; if (i !== undefined) COL.player.ratio[+i] = +e.target.value / 10 + .001; });
   $('colBody').addEventListener('click', e => {
     const b = e.target.closest('button[data-act]'); if (!b) return;
-    const a = b.dataset.act, arg = b.dataset.arg, o = COL.get(arg);
+    const a = b.dataset.act, arg = b.dataset.arg, [targetId, amount] = arg.split('|'), o = COL.get(targetId);
     if (a === 'feed') COL.feedQueen(+arg);
     else if (a === 'dig') COL.dig(arg);
-    else if (a === 'levy') { const n = Math.min(+arg, COL.player.soldiers); COL.player.soldiers -= n; ALLY.army(n);
+    else if (a === 'levy') { const n = Math.min(+arg, COL.player.soldiers, 20); COL.player.soldiers -= n; ALLY.army(n);
       for (const o of COL.list) if (o.status === 'alliee' && o.alive && o.soldiers > 4 && Math.hypot(o.x - P.pos.x, o.z - P.pos.z) < 400) { const k = Math.min(3, Math.floor(o.soldiers / 4)); o.soldiers -= k; ALLY.army(k, o); HUD.feed(`Les ${o.name}, tes alliées, envoient ${k} soldates`); } if (ALLY.order !== 'follow') ALLY.order = 'follow'; HUD.notice(`${n} soldates te suivent (G : ordres, R : rappel)`, 2.4); }
     else if (a === 'disband') { const k = ALLY.disband(); HUD.notice(`${k} soldates rentrent au nid`, 2); }
-    else if (a === 'send' && o) COL.sendArmy(o, Math.min(10, COL.player.soldiers));
+    else if (a === 'send' && o) COL.sendArmy(o, Math.min(+amount || 10, COL.player.soldiers));
     else if (a === 'gift' && o) COL.gift(o);
     else if (a === 'ally' && o) COL.ally(o);
     else if (a === 'peace' && o) COL.peace(o);

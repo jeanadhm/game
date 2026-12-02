@@ -39,6 +39,11 @@ class OpenWorld extends World {
   // --- grilles d'objets solides, une par morceau
   objTop(x, z) { const c = this.chunkAt(x, z); return c && c.otop ? this.cSamp(c, c.otop, x, z, -1e9) : -1e9; }
   objBot(x, z) { const c = this.chunkAt(x, z); return c && c.obot ? this.cSamp(c, c.obot, x, z, 1e9) : 1e9; }
+  passAt(x, z) {
+    const c = this.chunkAt(x, z); if (!c || !c.opass) return false;
+    const col = Math.round((x - c.x0) / ORES), row = Math.round((z - c.z0) / ORES);
+    return col >= 0 && row >= 0 && col < ON && row < ON && !!c.opass[row * ON + col];
+  }
   cSamp(c, A, x, z, empty) {
     const fx = (x - c.x0) / ORES, fz = (z - c.z0) / ORES, i0 = Math.floor(fx), r0 = Math.floor(fz);
     if (i0 < 0 || r0 < 0 || i0 >= ON - 1 || r0 >= ON - 1) return empty;
@@ -46,10 +51,10 @@ class OpenWorld extends World {
     if (a === empty || b === empty || d === empty || e === empty) return v < .5 ? (u < .5 ? a : b) : (u < .5 ? d : e);
     return a * (1 - u) * (1 - v) + b * u * (1 - v) + d * (1 - u) * v + e * u * v;
   }
-  raster(mesh) {
+  raster(mesh, passable = false) {
     const c = this.cur; if (!c) return;
     mesh.updateMatrixWorld(true); this.addClimb(mesh);
-    if (!c.otop) { c.otop = new Float32Array(ON * ON).fill(-1e9); c.obot = new Float32Array(ON * ON).fill(1e9); }
+    if (!c.otop) { c.otop = new Float32Array(ON * ON).fill(-1e9); c.obot = new Float32Array(ON * ON).fill(1e9); c.opass = new Uint8Array(ON * ON); }
     const g = mesh.geometry, pa = g.attributes.position, ix = g.index, M = mesh.matrixWorld;
     const vs = []; for (let i = 0; i < pa.count; i++) vs.push(new T.Vector3().fromBufferAttribute(pa, i).applyMatrix4(M));
     const cnt = ix ? ix.count : pa.count, I = k => ix ? ix.getX(k) : k;
@@ -64,6 +69,7 @@ class OpenWorld extends World {
         if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
         const y = l1 * a.y + l2 * b.y + l3 * d.y, i = rr * ON + cc;
         if (y > c.otop[i]) c.otop[i] = y; if (y < c.obot[i]) c.obot[i] = y;
+        if (passable) c.opass[i] = 1;
       }
     }
   }
@@ -143,7 +149,7 @@ class OpenWorld extends World {
       const dome = natMesh('anthill', 'misc');
       if (dome) {
         dome.material = natMat('misc').clone(); dome.material.color.set(n.player ? '#6b5a4e' : n.alive ? n.species.color : '#3a3430').lerp(new T.Color('#ffffff'), n.player ? 0 : .55);
-        const rr = n.r * 1.08; dome.scale.set(rr, n.h / .42 * 1.02, rr); dome.position.set(n.x, this.floorAt(n.x + n.r * 1.15, n.z) - .3, n.z); ch.group.add(dome); this.raster(dome);
+        const rr = n.r * 1.08; dome.scale.set(rr, n.h / .42 * 1.02, rr); dome.position.set(n.x, this.floorAt(n.x + n.r * 1.15, n.z) - .3, n.z); ch.group.add(dome);
       }
       const y = this.floorAt(n.x, n.z);
       const hole = new T.Mesh(new T.CircleGeometry(2.6, 32), new T.MeshBasicMaterial({ color: '#030201' })); hole.rotation.x = -Math.PI / 2; hole.position.set(n.x, y + .08, n.z); ch.group.add(hole);

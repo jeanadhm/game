@@ -10,9 +10,9 @@ const SPECIES = [
   { id: 'dorees', name: 'Dorées', body: '#b08a2e', gaster: '#6a4e12', color: '#ffd166' },
 ];
 const CHAMBERS = {
-  grenier: { name: 'Grenier', desc: '+150 de réserve de nourriture', cost: 40 },
-  nurserie: { name: 'Nurserie', desc: 'Les œufs éclosent deux fois plus vite', cost: 50 },
-  caserne: { name: 'Caserne', desc: '+12 places et soldates plus robustes', cost: 60 },
+  grenier: { name: 'Grenier', desc: '+300 de réserve de nourriture', cost: 40 },
+  nurserie: { name: 'Nurserie', desc: 'Œufs deux fois plus rapides · +25 places', cost: 50 },
+  caserne: { name: 'Caserne', desc: '+35 places et soldates plus robustes', cost: 60 },
   champignon: { name: 'Champignonnière', desc: 'Produit de la nourriture en continu', cost: 70 },
 };
 const CHAMBER_SLOTS = [[-28, -8], [28, -8], [-32, 20], [32, 20], [-16, 46], [16, 46], [-44, -26], [44, -26]];
@@ -55,16 +55,18 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
   COL.ensure = (x, z) => { const rx = Math.floor(x / REGION), rz = Math.floor(z / REGION); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) COL.region(rx + a, rz + b); };
   COL.get = id => COL.list.find(c => c.id === id);
   COL.isWar = id => { const c = COL.get(id); return c && c.alive && c.status === 'guerre'; };
-  COL.cap = c => 20 + 14 * c.chambers.length + (c.chambers.includes('caserne') ? 12 : 0);
-  COL.foodCap = c => 120 + 150 * c.chambers.filter(x => x === 'grenier').length;
+  // La simulation peut suivre des centaines d'individus ; seuls les groupes
+  // proches de la joueuse sont représentés par des modèles 3D pour rester fluide.
+  COL.cap = c => 30 + 28 * c.chambers.length + 35 * c.chambers.filter(x => x === 'caserne').length + 25 * c.chambers.filter(x => x === 'nurserie').length;
+  COL.foodCap = c => 180 + 300 * c.chambers.filter(x => x === 'grenier').length;
   COL.pop = c => c.workers + c.soldiers + c.scouts;
   COL.log = (t, kind = 'info') => { COL.events.unshift({ t, kind, at: COL.t }); if (COL.events.length > 40) COL.events.pop(); HUD.feed(t); };
 
   // --- actions de la joueuse
   COL.feedQueen = n => {
-    const c = COL.player, k = Math.min(n, Math.floor(c.food / 10));
+    const c = COL.player, space = COL.cap(c) - COL.pop(c) - c.eggs.length, k = Math.min(n, Math.floor(c.food / 10), space);
+    if (space <= 0) { HUD.notice('La colonie est pleine : creuse une chambre', 2.2); return 0; }
     if (k <= 0) { HUD.notice('Pas assez de nourriture : 10 par œuf', 2); return 0; }
-    if (COL.pop(c) + c.eggs.length + k > COL.cap(c)) { HUD.notice('La colonie est pleine : creuse une chambre', 2.2); return 0; }
     c.food -= k * 10; const hatch = c.chambers.includes('nurserie') ? 15 : 30;
     for (let i = 0; i < k; i++) c.eggs.push({ t: hatch + i * 1.5, caste: pickCaste(c.ratio) });
     COL.stats.fed += k; SFX.pick(); HUD.notice(`La Reine pond ${k} œuf${k > 1 ? 's' : ''}`, 2);
