@@ -3,7 +3,7 @@
 const canvas = $('c');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
+renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.autoClear = false;
 const scene = new T.Scene();
 const cam = new T.PerspectiveCamera(74, 1, .04, 700);
@@ -42,9 +42,12 @@ function envFrom(top, mid, bot, sunOn) {
 }
 const ENV = { day: envFrom('#3f7fd0', '#a9d3ee', '#6b5a40', true), cave: envFrom('#4a3524', '#1c140d', '#0a0604', false) };
 const hemi = new T.HemisphereLight('#cfe4ff', '#5e4a2e', .6); scene.add(hemi);
-const sun = new T.DirectionalLight('#fff0d6', 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const sun = new T.DirectionalLight('#fff0d6', 2.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 { const sc = sun.shadow.camera; sc.near = 1; sc.far = 220; sc.left = sc.bottom = -36; sc.right = sc.top = 36; }
-sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
+sun.shadow.bias = -.0004; sun.shadow.normalBias = .025; sun.shadow.radius = 2.2; scene.add(sun, sun.target);
+// Léger contre-jour froid : il détache les fourmis et le relief sombre du sol,
+// sans supprimer les ombres chaudes du soleil.
+const rim = new T.DirectionalLight('#b9d9ff', .28); rim.position.set(-70, 55, -80); scene.add(rim);
 const lamp = new T.PointLight('#ffd7a0', 0, 24, 1.5); scene.add(lamp);
 
 let world = new World(scene);
@@ -78,11 +81,11 @@ addEventListener('resize', resize); resize();
 // ambiance : surface (ciel, soleil, brume) ou souterrain (noir, lampe, champignons lumineux)
 function setEnv(cave) {
   sky.visible = !cave; scene.background = cave ? new T.Color('#030201') : null;
-  scene.fog = cave ? new T.FogExp2('#0b0806', .04) : new T.FogExp2('#c4d6dc', G.mode === 'open' ? .0125 : .0105);
-  sun.visible = !cave; hemi.color.set(cave ? '#6a5440' : '#cfe4ff'); hemi.groundColor.set(cave ? '#120c08' : '#5e4a2e'); hemi.intensity = cave ? .34 : .6;
+  scene.fog = cave ? new T.FogExp2('#0b0806', .04) : new T.FogExp2('#b8cbd0', G.mode === 'open' ? .0105 : .009);
+  sun.visible = !cave; rim.visible = !cave; hemi.color.set(cave ? '#6a5440' : '#cfe4ff'); hemi.groundColor.set(cave ? '#120c08' : '#5e4a2e'); hemi.intensity = cave ? .34 : .68;
   lamp.intensity = cave ? 1.6 : 0;
   scene.environment = cave ? ENV.cave : ENV.day; VM.scene.environment = scene.environment;
-  renderer.toneMappingExposure = cave ? 1.2 : .95; POST.mood(cave);
+  renderer.toneMappingExposure = cave ? 1.2 : 1.04; POST.mood(cave);
 }
 function loadLevel(i, cp) {
   if (cp && cp.li !== i) cp = null;

@@ -315,6 +315,13 @@ class World {
     const c = Math.round((x + this.half) / this.ores), r = Math.round((z + this.half) / this.ores);
     return c >= 0 && r >= 0 && c < this.on && r < this.on && !!this.opass[r * this.on + c];
   }
+  // Surface basse franchissable (brindille, feuille) : on y pose la fourmi au
+  // lieu de laisser son corps couper la géométrie.
+  stepTop(x, z, feet, maxRise = 1.9) {
+    if (!this.passAt(x, z)) return null;
+    const top = this.objTop(x, z);
+    return top > feet + .02 && top - feet <= maxRise ? top : null;
+  }
   solidAt(x, y, z) { const t = this.objTop(x, z); return t > -1e8 && y < t && y > this.objBot(x, z) - .05; }
   groundAt(x, z, y) {
     let g = this.floorAt(x, z);

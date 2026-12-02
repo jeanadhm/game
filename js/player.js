@@ -253,12 +253,19 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
         // paroi devant (mur, caillou, bord de feuille) : on grimpe dessus au lieu de la traverser
         const h = world.raycast(O.copy(P.pos).addScaledVector(P.up, .22), RD, step + .36);
         if (h && h.n.dot(P.up) < .8) {
-          if (canClimb(h.n)) { P.pos.copy(h.p); setUp(upFor(h.n), 1); climbed = true; }
+          // Les brindilles et les feuilles sont de vraies petites plateformes :
+          // on passe au-dessus avec une montée visible, jamais à travers leur volume.
+          const q = RD2.copy(h.p).addScaledVector(RD, .16), top = world.stepTop(q.x, q.z, P.pos.y);
+          if (top !== null) {
+            const rise = top - P.pos.y;
+            P.pos.set(q.x, top, q.z); P.camLag = Math.min(.5, rise * .45); setUp(WUP, .8); climbed = true;
+          }
+          else if (canClimb(h.n)) { P.pos.copy(h.p); setUp(upFor(h.n), 1); climbed = true; }
           else {
             // paroi trop raide sans grimper : on glisse le long, sans la traverser
             // bordure de feuille, caillou bosselé, brindille : on l'enjambe si le dessus est à portée
             const q = RD2.copy(P.pos).addScaledVector(RD, .5), top = world.groundAt(q.x, q.z, P.pos.y + 1.9);
-            if (top > P.pos.y + .02 && top - P.pos.y < 1.9 && !world.solidPt(q.x, top + .6, q.z)) { P.pos.set(q.x, top, q.z); P.camLag = Math.min(.6, top - P.pos.y + .3); climbed = true; }
+            if (top > P.pos.y + .02 && top - P.pos.y < 1.9 && !world.solidPt(q.x, top + .6, q.z)) { const rise = top - P.pos.y; P.pos.set(q.x, top, q.z); P.camLag = Math.min(.6, rise + .3); climbed = true; }
             else { const vn = P.vel.dot(h.n); if (vn < 0) P.vel.addScaledVector(h.n, -vn); }
             if (!P.climbHint) { P.climbHint = true; HUD.notice(IN.touch ? 'Maintiens « Grimper » pour escalader les murs' : 'Maintiens C pour grimper aux murs et au plafond', 2.6); }
           }
