@@ -230,11 +230,11 @@ class OpenWorld extends World {
       pos.setXYZ(i, x, f, z);
       const n = new T.Vector3(this.floorAt(x - e, z) - this.floorAt(x + e, z), 2 * e, this.floorAt(x, z - e) - this.floorAt(x, z + e)).normalize(); nrm.setXYZ(i, n.x, n.y, n.z);
       const b = this.biome(x, z), v = .8 + NOISE.fbm(x / 6, z / 6, 3) * .5, gp = NOISE.fbm(x / 20 + 9, z / 20, 2);
-      let r = .24 * v, g = .17 * v, bl = .1 * v;
-      if (gp > .05) { const k = smoothstep(.05, .3, gp) * .6 * (1 - b.pine); r = lerp(r, .13, k); g = lerp(g, .16, k); bl = lerp(bl, .06, k); }
-      r = lerp(r, .22 * v, b.pine * .8); g = lerp(g, .11 * v, b.pine * .8); bl = lerp(bl, .06 * v, b.pine * .8);
-      r = lerp(r, .2 * v, b.rock * .6); g = lerp(g, .19 * v, b.rock * .6); bl = lerp(bl, .17 * v, b.rock * .6);
-      const nn = this.nearNest(x, z, 4); if (nn) { const k = smoothstep(nn.r + 4, nn.r * .6, Math.hypot(x - nn.x, z - nn.z)); r = lerp(r, (nn.player ? .16 : .32) * v, k); g = lerp(g, (nn.player ? .12 : .15) * v, k); bl = lerp(bl, (nn.player ? .1 : .08) * v, k); }
+      let r = .72 * v, g = .58 * v, bl = .42 * v;
+      if (gp > .05) { const k = smoothstep(.05, .3, gp) * .6 * (1 - b.pine); r = lerp(r, .43, k); g = lerp(g, .58, k); bl = lerp(bl, .26, k); }
+      r = lerp(r, .64 * v, b.pine * .8); g = lerp(g, .38 * v, b.pine * .8); bl = lerp(bl, .24 * v, b.pine * .8);
+      r = lerp(r, .54 * v, b.rock * .6); g = lerp(g, .52 * v, b.rock * .6); bl = lerp(bl, .46 * v, b.rock * .6);
+      const nn = this.nearNest(x, z, 4); if (nn) { const k = smoothstep(nn.r + 4, nn.r * .6, Math.hypot(x - nn.x, z - nn.z)); r = lerp(r, (nn.player ? .50 : .76) * v, k); g = lerp(g, (nn.player ? .36 : .42) * v, k); bl = lerp(bl, (nn.player ? .25 : .20) * v, k); }
       let occ = 0; for (const [ox, oz] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]]) if (this.objTop(x + ox, z + oz) > f + .25) occ++;
       const k = 1 - Math.min(.45, occ * .08);
       col[i * 3] = r * k; col[i * 3 + 1] = g * k; col[i * 3 + 2] = bl * k;

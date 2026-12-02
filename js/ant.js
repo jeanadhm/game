@@ -10,7 +10,7 @@ function limbGeo(len, r) {
   return ANT.geo[k];
 }
 function chitinMat(color, rough = .3) {
-  return new T.MeshPhysicalMaterial({ color, roughness: rough, metalness: .08, clearcoat: 1, clearcoatRoughness: .18 });
+  return new T.MeshPhysicalMaterial({ color, roughness: rough, roughnessMap: TEX.chitinR, normalMap: TEX.chitinN, normalScale: new T.Vector2(.28, .28), metalness: .06, clearcoat: .82, clearcoatRoughness: .24, envMapIntensity: .8 });
 }
 const X_AXIS = new T.Vector3(1, 0, 0);
 function aim(obj, dir) { obj.quaternion.setFromUnitVectors(X_AXIS, dir.clone().normalize()); }

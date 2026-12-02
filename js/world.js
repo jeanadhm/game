@@ -16,8 +16,8 @@ function natMat(kind) {
   if (NATM[kind]) return NATM[kind];
   const base = { vertexColors: true };
   const m = kind === 'rock' ? new T.MeshStandardMaterial({ ...base, roughness: .9, normalMap: TEX.rockN, normalScale: new T.Vector2(1.3, 1.3) })
-    : kind === 'veg' ? new T.MeshStandardMaterial({ ...base, roughness: .62, side: T.DoubleSide, emissive: '#0a1404' })
-    : kind === 'wood' ? new T.MeshStandardMaterial({ ...base, roughness: .95 })
+    : kind === 'veg' ? new T.MeshPhysicalMaterial({ ...base, roughness: .48, clearcoat: .12, clearcoatRoughness: .52, side: T.DoubleSide, emissive: '#071005', emissiveIntensity: .18 })
+    : kind === 'wood' ? new T.MeshStandardMaterial({ ...base, roughness: .76, envMapIntensity: .35 })
     : kind === 'soft' ? new T.MeshPhysicalMaterial({ ...base, roughness: .45, clearcoat: .4, clearcoatRoughness: .4 })
     : kind === 'cave' ? new T.MeshStandardMaterial({ ...base, roughness: .9, color: '#8a7a6a' })
     : new T.MeshStandardMaterial({ ...base, roughness: .75 });
@@ -122,12 +122,14 @@ class World {
       const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, this.floor[i]);
       const v = .8 + NOISE.fbm(x / 6, z / 6, 3) * .5, g = NOISE.fbm(x / 20 + 9, z / 20, 2);
       let r, gg, b;
-      if (cave) { const wl = this.w[i]; r = .2 * v; gg = .13 * v; b = .08 * v; const k = 1 - wl * .45; r *= k; gg *= k; b *= k; }
+      if (cave) { const wl = this.w[i]; r = .52 * v; gg = .34 * v; b = .22 * v; const k = 1 - wl * .45; r *= k; gg *= k; b *= k; }
       else {
-        r = .24 * v; gg = .17 * v; b = .1 * v;
-        if (g > .05) { const k = smoothstep(.05, .3, g) * .6; r = lerp(r, .13, k); gg = lerp(gg, .16, k); b = lerp(b, .06, k); }
-        if (L.mound) { const dm = Math.hypot(x - L.mound.x, z - L.mound.z), k = smoothstep(L.mound.r * 1.15, L.mound.r * .6, dm); r = lerp(r, .34 * v, k); gg = lerp(gg, .14 * v, k); b = lerp(b, .07 * v, k); }
-        if (L.trails) { const k = smoothstep(2.6, 1.2, this.trailDist(x, z)) * .85; r = lerp(r, .3, k); gg = lerp(gg, .21, k); b = lerp(b, .13, k); }
+        // Les teintes servent désormais de filtre doux sur l'albédo réaliste,
+        // plutôt que de constituer seules la couleur du sol.
+        r = .72 * v; gg = .58 * v; b = .42 * v;
+        if (g > .05) { const k = smoothstep(.05, .3, g) * .6; r = lerp(r, .43, k); gg = lerp(gg, .58, k); b = lerp(b, .26, k); }
+        if (L.mound) { const dm = Math.hypot(x - L.mound.x, z - L.mound.z), k = smoothstep(L.mound.r * 1.15, L.mound.r * .6, dm); r = lerp(r, .82 * v, k); gg = lerp(gg, .38 * v, k); b = lerp(b, .20 * v, k); }
+        if (L.trails) { const k = smoothstep(2.6, 1.2, this.trailDist(x, z)) * .85; r = lerp(r, .78, k); gg = lerp(gg, .56, k); b = lerp(b, .34, k); }
       }
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = b;
     }

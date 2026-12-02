@@ -36,6 +36,12 @@ function canvasTex(w, h, draw, repeat) {
   return t;
 }
 
+function fileTex(url) {
+  const t = new T.TextureLoader().load(url);
+  t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 12; t.encoding = T.sRGBEncoding;
+  return t;
+}
+
 const TEX = {};
 // grain clair qui se répète sans couture : la couleur vient des sommets
 function grainTex(base, blobs, tint) {
@@ -53,7 +59,10 @@ function grainTex(base, blobs, tint) {
   }, true);
 }
 function makeTextures() {
-  TEX.soil = grainTex(190, 520, [1, .95, .88]);
+  // Base PBR réelle du sol (albédo généré pour le projet), avec le relief
+  // procédural ci-dessous pour garder une lecture nette à courte distance.
+  const soilFallback = grainTex(190, 520, [1, .95, .88]);
+  TEX.soil = fileTex('assets/textures/forest-soil-albedo.png');
   TEX.rock = grainTex(165, 160, [1, 1, 1]);
   TEX.leaf = canvasTex(256, 512, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, w, 0);
@@ -64,7 +73,17 @@ function makeTextures() {
     for (let y = 50; y < h; y += 34) { g.beginPath(); g.moveTo(w / 2, y); g.quadraticCurveTo(w * .3, y - 20, 4, y - 54); g.moveTo(w / 2, y); g.quadraticCurveTo(w * .7, y - 20, w - 4, y - 54); g.stroke(); }
     for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(30,40,0,${Math.random() * .09})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
   });
-  TEX.soilN = normalFrom(TEX.soil, 3); TEX.rockN = normalFrom(TEX.rock, 2.5);
+  TEX.soilN = normalFrom(soilFallback, 3); TEX.rockN = normalFrom(TEX.rock, 2.5);
+  const chitin = canvasTex(384, 384, (g, w, h) => {
+    g.fillStyle = '#d2d2d2'; g.fillRect(0, 0, w, h);
+    // Micro-stries et ponctuations : elles cassent l'aspect plastique de la chitine.
+    for (let y = 0; y < h; y += 7) {
+      g.strokeStyle = `rgba(38,32,28,${.12 + Math.random() * .16})`; g.lineWidth = 1 + Math.random() * 1.4;
+      g.beginPath(); g.moveTo(0, y + Math.random() * 3); g.bezierCurveTo(w * .3, y - 4, w * .7, y + 5, w, y + Math.random() * 3); g.stroke();
+    }
+    for (let i = 0; i < 2200; i++) { const v = 120 + Math.random() * 110; g.fillStyle = `rgba(${v},${v},${v},${.15 + Math.random() * .35})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1); }
+  }, true);
+  chitin.encoding = T.LinearEncoding; TEX.chitinN = normalFrom(chitin, 3.2); TEX.chitinR = chitin;
   TEX.glow = canvasTex(128, 128, (g, w) => {
     const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
