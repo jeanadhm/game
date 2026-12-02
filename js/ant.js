@@ -307,3 +307,27 @@ function buildSpider(o = {}) {
     },
   };
 }
+
+// Ponte d'araignée : grappe d'œufs mats enveloppée d'une fine soie. C'est une
+// cible stationnaire, visible et attaquable avant qu'elle ne donne naissance à un prédateur.
+function buildEggSack() {
+  const root = new T.Group(), sack = new T.Group(); root.add(sack);
+  const mEgg = new T.MeshPhysicalMaterial({ color: '#cbbda3', roughness: .72, clearcoat: .08, clearcoatRoughness: .8 });
+  const mSilk = new T.MeshPhysicalMaterial({ color: '#c9d1c1', roughness: .42, transparent: true, opacity: .34, depthWrite: false, side: T.DoubleSide });
+  const eggGeo = new T.SphereGeometry(1, 14, 10); eggGeo.userData.keep = true;
+  const shell = new T.Mesh(new T.SphereGeometry(1, 18, 12), mSilk); shell.scale.set(.75, .36, .62); shell.castShadow = shell.receiveShadow = true; sack.add(shell);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, r = i < 2 ? .12 : .23 + (i % 3) * .08;
+    const e = new T.Mesh(eggGeo, mEgg); e.scale.set(.15, .12, .15); e.position.set(Math.cos(a) * r, .16 + (i % 2) * .08, Math.sin(a) * r); e.castShadow = e.receiveShadow = true; sack.add(e);
+  }
+  let time = Math.random() * 6, fade = 1, curl = 0;
+  const mats = [mEgg, mSilk], base = mats.map(m => ({ c: m.color.clone(), r: m.roughness }));
+  return {
+    root, body: sack, head: sack, gaster: sack, mats, ik: false,
+    hit: [{ p: new T.Vector3(0, .2, 0), r: .68, head: true }],
+    setOpen() {}, setLift() {}, setCurl(v) { curl = v; },
+    setBurn(k) { mats.forEach((m, i) => { m.color.copy(base[i].c).lerp(CHAR, k); m.roughness = lerp(base[i].r, .96, k); m.clearcoat = 1 - k; }); },
+    setFade(k) { if (fade === k) return; fade = k; for (const m of mats) { m.transparent = k < 1 || m === mSilk; m.opacity = (m === mSilk ? .34 : 1) * k; m.depthWrite = k > .5 && m !== mSilk; } },
+    anim(dt) { time += dt; sack.position.y = Math.sin(time * 2.2) * .012; sack.rotation.z = Math.sin(time * 1.4) * .018 + curl * .6; },
+  };
+}

@@ -10,6 +10,7 @@ const ETYPES = {
   queen:   { name: 'Reine',      hp: 1300, speed: 0,   dmg: 22, reach: 5,   cd: 1.6, scale: 4.2, sight: 40, body: '#7a1a0a', gaster: '#2e0904', head: 1.1, queen: true, nectar: 20 },
   boss:    { name: 'Major Ignis', hp: 1800, speed: 4.4, dmg: 28, reach: 3.9, cd: 1.3, scale: 3.2, sight: 90, body: '#7a1309', gaster: '#250603', head: 1.6, boss: true },
   spider:  { name: 'Araignée-loup', hp: 210, speed: 4.25, dmg: 23, reach: 2.45, cd: 1.05, scale: 1.7, sight: 35, body: '#261a12', gaster: '#3d2a1b', predator: true, nectar: 5 },
+  egg:     { name: 'Ponte de prédateur', hp: 75, speed: 0, dmg: 0, reach: 0, cd: 9, scale: 1, sight: 0, egg: true, nectar: 3 },
 };
 const EN = { list: [], flowT: 0 };
 (() => {
@@ -19,7 +20,7 @@ const EN = { list: [], flowT: 0 };
 
   EN.clear = () => { for (const e of EN.list) { scene.remove(e.ant.root); e.ant.mats.forEach(m => m.dispose()); } EN.list = []; };
   EN.spawn = (type, x, z, o = {}) => {
-    const d = ETYPES[type], a = d.predator ? buildSpider({ body: o.body || d.body, gaster: o.gaster || d.gaster }) : buildAnt({ body: o.body || d.body, gaster: o.gaster || d.gaster, head: d.head, legLen: d.legLen, wings: d.fly, gasterScale: d.queen ? 2 : undefined });
+    const d = ETYPES[type], a = d.egg ? buildEggSack() : d.predator ? buildSpider({ body: o.body || d.body, gaster: o.gaster || d.gaster }) : buildAnt({ body: o.body || d.body, gaster: o.gaster || d.gaster, head: d.head, legLen: d.legLen, wings: d.fly, gasterScale: d.queen ? 2 : undefined });
     a.root.scale.setScalar(d.scale); scene.add(a.root);
     if (d.armored) for (const m of a.mats) { m.clearcoat = 1; m.roughness = .18; m.metalness = .25; }
     [x, z] = world.openNear(x, z, d.scale);
@@ -93,8 +94,8 @@ const EN = { list: [], flowT: 0 };
     SFX.kill(); G.stats.kills++; if (head) G.stats.heads++;
     if (e.col) { const c = COL.get(e.col); if (c) { const k = e.type === 'worker' ? 'workers' : 'soldiers'; c[k] = Math.max(0, c[k] - 1); } }
     const nc = e.d.nectar || (e.type === 'scout' ? 1 : e.d.boss ? 0 : 2); if (nc) addNectar(nc);
-    HUD.feed(e.d.name + (head ? ' · tir à la tête' : '') + (nc ? `  +${nc} nectar` : ''));
-    if (!e.d.boss && !e.d.queen) { const r = Math.random(); if (r < .3 || e.d.armored) PK.spawn('heal', e.pos.x, e.pos.z); else if (r < .42) PK.spawn('seed', e.pos.x, e.pos.z); else if (r < .5) PK.spawn('armor', e.pos.x, e.pos.z); }
+    HUD.feed(e.d.egg ? `Ponte détruite : aucune araignée n'éclora  +${nc} nectar` : e.d.name + (head ? ' · tir à la tête' : '') + (nc ? `  +${nc} nectar` : ''));
+    if (!e.d.boss && !e.d.queen && !e.d.egg) { const r = Math.random(); if (r < .3 || e.d.armored) PK.spawn('heal', e.pos.x, e.pos.z); else if (r < .42) PK.spawn('seed', e.pos.x, e.pos.z); else if (r < .5) PK.spawn('armor', e.pos.x, e.pos.z); }
     G.event('kill', e);
   };
   EN.radial = (p, R, dmg) => {
@@ -204,6 +205,7 @@ const EN = { list: [], flowT: 0 };
     if (!passive) { EN.flowT -= dt; if (EN.flowT <= 0) { EN.flowT = .4; world.flow(P.pos.x, P.pos.z); } }
     for (let i = EN.list.length - 1; i >= 0; i--) {
       const e = EN.list[i], a = e.ant, s = e.d.scale;
+      if (e.despawn) { scene.remove(a.root); a.mats.forEach(m => m.dispose()); EN.list.splice(i, 1); continue; }
       if (e.dead) {
         if (e.d.fly) { const g = world.floorAt(e.pos.x, e.pos.z); if (e.pos.y > g) { e.vy -= 14 * dt; e.pos.y = Math.max(g, e.pos.y + e.vy * dt); } }
         e.deadT += dt; const k = Math.min(1, e.deadT / .35);
@@ -218,6 +220,11 @@ const EN = { list: [], flowT: 0 };
           if (Math.random() < dt * 40 * s) FX.dust.spawn(e.pos.x + rand(-.4, .4) * s, a.root.position.y + rand(-.3, .2) * s, e.pos.z + rand(-.4, .4) * s, rand(-.3, .3), rand(.3, 1), rand(-.3, .3), rand(1, 2), rand(.15, .35) * s, FX.COL.ash, { grow: 1.2, drag: 1.5, a: .7 });
         }
         if (e.deadT > 5.1) { scene.remove(a.root); a.mats.forEach(m => m.dispose()); EN.list.splice(i, 1); }
+        continue;
+      }
+      if (e.d.egg) {
+        e.hatchT -= dt; a.root.position.copy(e.pos); a.anim(dt, 0);
+        if (e.hatchT <= 0 && typeof OW !== 'undefined' && OW.hatchBrood) OW.hatchBrood(e);
         continue;
       }
       e.flash = Math.max(0, e.flash - dt * 5); for (const m of a.mats) m.emissive.setRGB(e.flash * .9, e.flash * .25, 0);

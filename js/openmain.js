@@ -88,14 +88,27 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
   function predators() {
     if (OW.mode !== 'surface') return;
     OW.predT -= 1; if (OW.predT > 0) return;
-    const active = EN.list.filter(e => !e.dead && e.d.predator).length, b = world.biome(P.pos.x, P.pos.z);
+    const active = EN.list.filter(e => !e.dead && e.d.predator).length, eggs = EN.list.filter(e => !e.dead && e.d.egg).length, b = world.biome(P.pos.x, P.pos.z);
     OW.predT = 20 + Math.random() * 22;
     if (active >= 2 || b.pine + b.rock < .24) return;
     const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 22;
+    if (!eggs && Math.random() < .62) { spawnBrood(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r); return; }
     const e = EN.spawn('spider', P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r, { wild: true });
     e.home.set(e.pos.x, e.pos.y, e.pos.z);
     HUD.feed('Une araignée-loup chasse dans le sous-bois');
   }
+  function spawnBrood(x, z) {
+    const egg = EN.spawn('egg', x, z, { hatchT: 32 + Math.random() * 22, wild: true });
+    HUD.feed('Ponte d’araignée repérée : détruis-la avant l’éclosion !');
+    return egg;
+  }
+  OW.hatchBrood = egg => {
+    if (egg.dead || egg.despawn || OW.mode !== 'surface') return;
+    egg.despawn = true;
+    const e = EN.spawn('spider', egg.pos.x + rand(-1.2, 1.2), egg.pos.z + rand(-1.2, 1.2), { wild: true });
+    e.home.set(e.pos.x, e.pos.y, e.pos.z);
+    HUD.feed('Une ponte éclot : une araignée-loup part chasser !');
+  };
   function spawnAt(c, type, r) {
     const a = Math.random() * 6.28, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
     const e = EN.spawn(type, x, z, { col: c.id, body: c.species.body, gaster: c.species.gaster });
