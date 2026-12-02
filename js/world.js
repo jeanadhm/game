@@ -659,11 +659,11 @@ class World {
     hole.rotation.x = -Math.PI / 2; hole.position.set(m.x, y + .08, m.z); this.group.add(hole);
     const glow = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color: '#ff5a1f', transparent: true, opacity: .35, depthWrite: false, blending: T.AdditiveBlending }));
     glow.scale.set(7, 7, 1); glow.position.set(m.x, y + 1.2, m.z); this.group.add(glow);
-    // Le relief porte déjà le dôme. Ses brindilles modélisées restent donc un
-    // décor franchissable : la fourmi marche sur la fourmilière, sans se heurter
-    // à chaque aiguille de pin ni traverser le relief.
-    const dome = natMesh('anthill', 'misc'); if (dome) { const R = m.r * 1.08; dome.scale.set(R, m.h / .42 * 1.02, R); dome.position.set(m.x, this.floorAt(m.x + m.r * 1.15, m.z) - .3, m.z); this.group.add(dome); }
-    const rim = natMesh('nest_rim', 'misc'); if (rim && !dome) { rim.scale.setScalar(2.7); rim.position.set(m.x, y - .1, m.z); this.group.add(rim); }
+    // Le dôme fournit une hauteur de surface (aiguilles et brindilles comprises),
+    // mais reste franchissable : le joueur est posé au-dessus du bois, jamais
+    // bloqué par lui ni visuellement à l'intérieur.
+    const dome = natMesh('anthill', 'misc'); if (dome) { const R = m.r * 1.08; dome.scale.set(R, m.h / .42 * 1.02, R); dome.position.set(m.x, this.floorAt(m.x + m.r * 1.15, m.z) - .3, m.z); this.group.add(dome); this.raster(dome, true); }
+    const rim = natMesh('nest_rim', 'misc'); if (rim && !dome) { rim.scale.setScalar(2.7); rim.position.set(m.x, y - .1, m.z); this.group.add(rim); this.raster(rim, true); }
     // granules rouges du dôme
     const rg = this.rockGeo(99), im = new T.InstancedMesh(rg, new T.MeshStandardMaterial({ color: '#8a4a2c', roughness: .9 }), 420);
     const mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = new T.Vector3(), p = new T.Vector3(), r = mkRng(5);

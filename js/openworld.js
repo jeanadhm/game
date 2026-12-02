@@ -149,7 +149,9 @@ class OpenWorld extends World {
       const dome = natMesh('anthill', 'misc');
       if (dome) {
         dome.material = natMat('misc').clone(); dome.material.color.set(n.player ? '#6b5a4e' : n.alive ? n.species.color : '#3a3430').lerp(new T.Color('#ffffff'), n.player ? 0 : .55);
-        const rr = n.r * 1.08; dome.scale.set(rr, n.h / .42 * 1.02, rr); dome.position.set(n.x, this.floorAt(n.x + n.r * 1.15, n.z) - .3, n.z); ch.group.add(dome);
+        // Même surface franchissable que dans le mode histoire : les aiguilles
+        // du dôme donnent leur hauteur sous les pattes sans devenir un mur.
+        const rr = n.r * 1.08; dome.scale.set(rr, n.h / .42 * 1.02, rr); dome.position.set(n.x, this.floorAt(n.x + n.r * 1.15, n.z) - .3, n.z); ch.group.add(dome); this.raster(dome, true);
       }
       const y = this.floorAt(n.x, n.z);
       const hole = new T.Mesh(new T.CircleGeometry(2.6, 32), new T.MeshBasicMaterial({ color: '#030201' })); hole.rotation.x = -Math.PI / 2; hole.position.set(n.x, y + .08, n.z); ch.group.add(hole);
