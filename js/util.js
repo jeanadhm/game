@@ -63,6 +63,19 @@ function makeTextures() {
   // procédural ci-dessous pour garder une lecture nette à courte distance.
   const soilFallback = grainTex(190, 520, [1, .95, .88]);
   TEX.soil = fileTex('assets/textures/forest-soil-albedo.png');
+  // Couvert végétal photographique : posé en plaques irrégulières sur le sol,
+  // il donne de la profondeur au sous-bois sans transformer le terrain en tapis uniforme.
+  TEX.moss = fileTex('assets/textures/forest-moss-lichen-albedo.png');
+  TEX.mossEdge = canvasTex(256, 256, (g, w, h) => {
+    const cx = w / 2, cy = h / 2, im = g.createImageData(w, h), d = im.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const a = Math.atan2(y - cy, x - cx), wobble = .06 * Math.sin(a * 5) + .035 * Math.sin(a * 9 + .8);
+      const r = Math.hypot(x - cx, y - cy) / (w * (.5 + wobble));
+      const k = 1 - smoothstep(.68, 1, r), i = (y * w + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(k * 255);
+    }
+    g.putImageData(im, 0, 0);
+  });
   TEX.rock = grainTex(165, 160, [1, 1, 1]);
   TEX.leaf = canvasTex(256, 512, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, w, 0);

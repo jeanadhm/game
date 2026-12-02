@@ -9,6 +9,7 @@ const ETYPES = {
   worker:  { name: 'Ouvrière',   hp: 25,   speed: 4.6, dmg: 4,  reach: 1.4, cd: 1,   scale: .75, sight: 16, body: '#7a1a0a', gaster: '#2e0904', head: .9, nectar: 1 },
   queen:   { name: 'Reine',      hp: 1300, speed: 0,   dmg: 22, reach: 5,   cd: 1.6, scale: 4.2, sight: 40, body: '#7a1a0a', gaster: '#2e0904', head: 1.1, queen: true, nectar: 20 },
   boss:    { name: 'Major Ignis', hp: 1800, speed: 4.4, dmg: 28, reach: 3.9, cd: 1.3, scale: 3.2, sight: 90, body: '#7a1309', gaster: '#250603', head: 1.6, boss: true },
+  spider:  { name: 'Araignée-loup', hp: 210, speed: 4.25, dmg: 23, reach: 2.45, cd: 1.05, scale: 1.7, sight: 35, body: '#261a12', gaster: '#3d2a1b', predator: true, nectar: 5 },
 };
 const EN = { list: [], flowT: 0 };
 (() => {
@@ -18,7 +19,7 @@ const EN = { list: [], flowT: 0 };
 
   EN.clear = () => { for (const e of EN.list) { scene.remove(e.ant.root); e.ant.mats.forEach(m => m.dispose()); } EN.list = []; };
   EN.spawn = (type, x, z, o = {}) => {
-    const d = ETYPES[type], a = buildAnt({ body: o.body || d.body, gaster: o.gaster || d.gaster, head: d.head, legLen: d.legLen, wings: d.fly, gasterScale: d.queen ? 2 : undefined });
+    const d = ETYPES[type], a = d.predator ? buildSpider({ body: o.body || d.body, gaster: o.gaster || d.gaster }) : buildAnt({ body: o.body || d.body, gaster: o.gaster || d.gaster, head: d.head, legLen: d.legLen, wings: d.fly, gasterScale: d.queen ? 2 : undefined });
     a.root.scale.setScalar(d.scale); scene.add(a.root);
     if (d.armored) for (const m of a.mats) { m.clearcoat = 1; m.roughness = .18; m.metalness = .25; }
     [x, z] = world.openNear(x, z, d.scale);

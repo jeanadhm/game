@@ -255,3 +255,55 @@ function buildAnt(o) {
   };
   return api;
 }
+
+// Prédateur de sous-bois : huit pattes articulées, céphalothorax, abdomen velu
+// et crochets mobiles. Il partage les matériaux PBR de la chitine des fourmis,
+// mais reste un vrai modèle distinct dans le monde ouvert.
+function buildSpider(o = {}) {
+  const root = new T.Group(), body = new T.Group(); root.add(body); root.rotation.order = 'YXZ';
+  const mBody = chitinMat(o.body || '#1d1510', .42), mAbd = chitinMat(o.gaster || '#342319', .56), mLeg = chitinMat('#120e0c', .48);
+  const mEye = new T.MeshPhysicalMaterial({ color: '#080605', roughness: .08, clearcoat: 1, metalness: .08 });
+  const blob = (mat, sx, sy, sz, x, y, z, parent = body) => { const m = new T.Mesh(ANT.sph, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const abdomen = blob(mAbd, .48, .34, .56, 0, .48, -.3);
+  const thorax = blob(mBody, .38, .28, .4, 0, .46, .13);
+  const head = blob(mBody, .28, .22, .27, 0, .45, .48);
+  const legRoots = [], fangs = [];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const z = -.32 + i * .25, p = new T.Group(); p.position.set(s * .18, .47, z); body.add(p);
+      const v1 = new T.Vector3(s * (.58 + i * .025), -.16 - i * .02, i < 2 ? -.12 : .14).normalize(), l1 = .48 + i * .03;
+      const up = new T.Mesh(limbGeo(l1, .037), mLeg); aim(up, v1); up.castShadow = true; p.add(up);
+      const k = new T.Group(); k.position.copy(v1).multiplyScalar(l1); p.add(k);
+      const v2 = new T.Vector3(s * .48, -.26, i < 2 ? -.28 : .34).normalize(), l2 = .55 + (i === 0 ? .1 : 0);
+      const low = new T.Mesh(limbGeo(l2, .027), mLeg); aim(low, v2); low.castShadow = true; k.add(low);
+      legRoots.push({ p, k, phase: i * .8 + (s < 0 ? 0 : Math.PI), base: z });
+    }
+    for (let i = 0; i < 2; i++) {
+      const e = blob(mEye, .043, .043, .035, s * (.1 + i * .09), .54 + i * .045, .69 - i * .035, head); e.material = mEye;
+    }
+    const f = new T.Group(); f.position.set(s * .13, .34, .67); body.add(f);
+    const v = new T.Vector3(s * .28, -.12, .26).normalize(), fang = new T.Mesh(limbGeo(.2, .035), mLeg); aim(fang, v); fang.castShadow = true; f.add(fang); fangs.push({ f, s });
+  }
+  let time = Math.random() * 6, open = 0, openT = .08, curl = 0, fade = 1;
+  const mats = [mBody, mAbd, mLeg], base = mats.map(m => ({ c: m.color.clone(), r: m.roughness }));
+  return {
+    root, body, head, gaster: abdomen, mats, ik: false,
+    hit: [
+      { p: new T.Vector3(0, .49, .55), r: .28, head: true },
+      { p: new T.Vector3(0, .48, .1), r: .4 },
+      { p: new T.Vector3(0, .48, -.32), r: .5, rear: true },
+    ],
+    setOpen(v) { openT = v; },
+    setLift() {},
+    setCurl(v) { curl = v; },
+    setBurn(k) { mats.forEach((m, i) => { m.color.copy(base[i].c).lerp(CHAR, k); m.roughness = lerp(base[i].r, .95, k); m.clearcoat = 1 - k; }); },
+    setFade(k) { if (fade === k) return; fade = k; for (const m of [...mats, mEye]) { m.transparent = k < 1; m.opacity = k; m.depthWrite = k > .5; } },
+    anim(dt, speed) {
+      time += dt * (2 + speed * 3.2); open += (openT - open) * Math.min(1, dt * 16);
+      body.position.y = .02 + Math.abs(Math.sin(time * 1.6)) * .025 * Math.min(1, speed);
+      abdomen.rotation.x = -.12 + Math.sin(time * 1.15) * .035;
+      for (const L of legRoots) { const step = Math.sin(time + L.phase) * Math.min(.34, speed * .11); L.p.rotation.y = step * .72; L.p.rotation.z = curl * (L.p.position.x < 0 ? -.9 : .9); L.k.rotation.y = -step * .55; }
+      for (const F of fangs) F.f.rotation.y = F.s * open * .8;
+    },
+  };
+}

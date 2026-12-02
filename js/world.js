@@ -3,6 +3,13 @@
 const EMPTY = [];
 // --- décor modélisé dans Blender (models/nature.glb) : géométries et matériaux partagés
 const NATC = {}, NATM = {};
+let MOSS_MAT = null, MOSS_GEO = null;
+function mossMat() {
+  if (MOSS_MAT) return MOSS_MAT;
+  MOSS_GEO = new T.CircleGeometry(1, 28); MOSS_GEO.userData.keep = true;
+  MOSS_MAT = new T.MeshStandardMaterial({ map: TEX.moss, alphaMap: TEX.mossEdge, color: '#b7c983', roughness: .92, transparent: true, alphaTest: .08, depthWrite: false, side: T.DoubleSide });
+  return MOSS_MAT;
+}
 function natGeo(name) {
   if (!ANT.nature) return null;
   if (NATC[name]) return NATC[name];
@@ -443,6 +450,12 @@ class World {
       const x = (rng() * 2 - 1) * (h - 8), z = (rng() * 2 - 1) * (h - 8); if (clear(x, z)) continue;
       placeRock(x, z, 1.4 + Math.pow(rng(), 2.2) * 7);
     }
+    // Tapis de mousse et de lichen dans les endroits humides, surtout près des pierres.
+    for (let i = 0; i < Math.round((L.rockCount || 45) * .48); i++) {
+      const x = (rng() * 2 - 1) * (h - 8), z = (rng() * 2 - 1) * (h - 8);
+      if (clear(x, z) || this.objTop(x, z) > this.floorAt(x, z) + .2) continue;
+      if (NOISE.fbm(x / 26 + 17, z / 26 - 9, 3) > -.08) this.moss(x, z, 1.5 + rng() * 4.5, rng() * 6.28);
+    }
     this.addGrass(rng, L.grass || 2400, clear);
     // gravillons (instanciés, sans collision)
     const pg = natGeo('pebble') || rockGeos[0], pm = new T.InstancedMesh(pg, natGeo('pebble') ? natMat('rock') : rockMats[2], 500), mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), sv = new T.Vector3(), pv = new T.Vector3();
@@ -512,6 +525,19 @@ class World {
     m.scale.set(s * .7, s * .5, s); m.position.set(x, y, z); m.rotation.set(-pitch, yaw, 0, 'YXZ'); m.receiveShadow = m.castShadow = true; this.group.add(m);
     const c = this.addCol(x, z, s * .55, y + s * .5, -1e9);
     Object.assign(c, { leaf: true, y, yaw, cp: Math.cos(pitch), tp: Math.tan(pitch), sx: s * .7, sy: s * .5, sz: s });
+  }
+
+  // Plusieurs disques irréguliers se recouvrent : c'est un élément de scène
+  // éclairé et ombré, et non une simple couleur plaquée sur le terrain.
+  moss(x, z, r, rot = 0) {
+    const g = new T.Group(), mat = mossMat();
+    for (const [dx, dz, k, a] of [[0, 0, 1, rot], [.38, -.14, .58, rot + 1.8], [-.28, .3, .48, rot - 1.1]]) {
+      const m = new T.Mesh(MOSS_GEO, mat); m.rotation.x = -Math.PI / 2; m.rotation.y = a;
+      m.scale.set(r * k, r * k * (.72 + k * .16), 1);
+      m.position.set(x + dx * r, this.floorAt(x + dx * r, z + dz * r) + .028, z + dz * r);
+      m.receiveShadow = true; g.add(m);
+    }
+    this.group.add(g); return g;
   }
 
   addGrass(rng, count, clear) {

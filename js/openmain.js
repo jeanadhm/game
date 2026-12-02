@@ -1,7 +1,7 @@
 'use strict';
 // Colonie Noire · mode monde ouvert : surface et souterrain, récolte, fourmis autour des nids,
 // entrée dans la fourmilière, assauts, raids, propositions diplomatiques, sauvegarde, minicarte.
-const OW = { surface: null, mode: 'off', nestCol: null, nestWorld: null, stash: null, unitsT: 0, saveT: 0, mapT: 0, props: [], amb: [], queen: null };
+const OW = { surface: null, mode: 'off', nestCol: null, nestWorld: null, stash: null, unitsT: 0, predT: 12, saveT: 0, mapT: 0, props: [], amb: [], queen: null };
 const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface', events: [], objective: () => COL.quest().t(), target: () => OW.target() };
 (() => {
   const V = new T.Vector3();
@@ -43,7 +43,7 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     P.pos.set(px, 0, pz); OW.surface.stream(true);
     P.spawn({ start: { x: px, z: pz, yaw: 0 } });
     G.L = OPEN_L; OPEN_L.name = COL.player.name; G.target = OPEN_L.target; G.fired = new Set(); G.lt = 0;
-    HUD.level('Monde ouvert', 'Surface'); OW.amb = []; OW.props = []; drawProps();
+    HUD.level('Monde ouvert', 'Surface'); OW.amb = []; OW.props = []; OW.predT = 10 + Math.random() * 8; drawProps();
     SFX.ambient('surface');
     if (!s) {
       HUD.say(WHO.reine, 'Sergent Obsidienne, la colonie a faim. Rapporte de la nourriture : graines, miellat, insectes morts.');
@@ -80,6 +80,21 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     const p = COL.player, want = OW.mode === 'surface' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 90 ? Math.min(8, Math.ceil(p.workers / 3)) : 0;
     while (OW.amb.length > want) { const a = OW.amb.pop(); scene.remove(a.ant.root); }
     if (OW.amb.length < want) spawnAmb(p.x + rand(-4, 4), p.z + rand(-4, 4));
+    predators();
+  }
+  // Les prédateurs ne sont pas attachés à un nid : ils arrivent, patrouillent et
+  // peuvent chasser une ouvrière isolée ou la joueuse. Leur quantité est plafonnée
+  // pour que la simulation reste lisible, même lorsque la colonie grandit.
+  function predators() {
+    if (OW.mode !== 'surface') return;
+    OW.predT -= 1; if (OW.predT > 0) return;
+    const active = EN.list.filter(e => !e.dead && e.d.predator).length, b = world.biome(P.pos.x, P.pos.z);
+    OW.predT = 20 + Math.random() * 22;
+    if (active >= 2 || b.pine + b.rock < .24) return;
+    const a = Math.random() * Math.PI * 2, r = 28 + Math.random() * 22;
+    const e = EN.spawn('spider', P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r, { wild: true });
+    e.home.set(e.pos.x, e.pos.y, e.pos.z);
+    HUD.feed('Une araignée-loup chasse dans le sous-bois');
   }
   function spawnAt(c, type, r) {
     const a = Math.random() * 6.28, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;

@@ -165,6 +165,13 @@ class OpenWorld extends World {
       const m = natMesh('rock_' + Math.floor(rng() * 5), 'rock'); if (!m) break;
       m.scale.setScalar(s); m.position.set(x, this.floorAt(x, z) - s * .2, z); m.rotation.y = rng() * 6.28; ch.group.add(m); this.raster(m);
     }
+    // Sous les pins et près des pierres, le sol se couvre de mousse et de lichen.
+    // Ces plaques n'ont volontairement pas de collision : une fourmi les traverse normalement.
+    const mossN = Math.round((.3 + b.pine * .9 + b.rock * .45) * rng() * 3);
+    for (let i = 0; i < mossN; i++) {
+      const [x, z] = R(4); if (!free(x, z, 3) || this.objTop(x, z) > this.floorAt(x, z) + .2) continue;
+      this.moss(x, z, 1.8 + rng() * (3 + b.pine * 2), rng() * 6.28);
+    }
     // feuilles, brindilles, champignons, fleurs
     for (let i = 0; i < 1 + Math.round(b.pine * 3 + rng()); i++) { const s = 7 + rng() * 7, [x, z] = R(s * .6 + 1); if (free(x, z, 6)) this.placeLeaf(null, x, z, this.floorAt(x, z) + .06, rng() * 6.28, 0, s, '#888', b.pine > .4 || rng() < .4); }
     for (let i = 0; i < Math.round(b.pine * 5 + rng() * 1.3); i++) { const len = 9 + rng() * 5, [x, z] = R(len * .55 + 1); if (free(x, z, 6)) this.twig(x, z, len, .5, rng() * Math.PI); }
