@@ -174,7 +174,12 @@ class World {
   topAt(c, x, z) {
     if (c.leaf) return this.leafTop(c, x, z);
     const d2 = (x - c.x) ** 2 + (z - c.z) ** 2;
-    if (c.dome) { const D = c.dome, k = d2 / (D.R * D.R); return k >= 1 ? -1e9 : D.y0 + D.h * Math.sqrt(1 - k); }
+    if (c.dome) {
+      const D = c.dome;
+      // L'entrée reste praticable : le colliseur du dôme ne doit pas reboucher le cratère.
+      if (D.holeR && d2 < D.holeR * D.holeR) return -1e9;
+      const k = d2 / (D.R * D.R); return k >= 1 ? -1e9 : D.y0 + D.h * Math.sqrt(1 - k);
+    }
     return d2 < (c.r * .85) ** 2 ? c.top : -1e9;
   }
   // grille fine des objets solides : hauteur du dessus et du dessous, obtenue en rastérisant leurs triangles
@@ -212,7 +217,15 @@ class World {
     for (const [a, b, lim] of [[0, 0, .55], [L, 0, .68], [-L, 0, .68], [0, W, .68], [0, -W, .68]]) {
       const x = p.x + fx * a + fz * b, z = p.z + fz * a - fx * b;
       if (this.wAt(x, z) > lim) return false;
-      const t = this.objTop(x, z); if (t > p.y + .6 * s && this.objBot(x, z) < p.y + .5 * s) return false;
+      // Les décors importés (bois, rochers, fourmilières) ne possèdent pas tous
+      // un colliseur cylindrique. On teste donc le volume bas du corps dans le
+      // raster exact des meshes, et les colliseurs simples utilisés par le décor.
+      if (this.solidAt(x, p.y + .14 * s, z) || this.solidAt(x, p.y + .46 * s, z)) return false;
+      for (const c of this.near(x, z)) {
+        if (c.leaf) continue;
+        const top = this.topAt(c, x, z);
+        if (top > p.y + .14 * s && c.bot < p.y + .5 * s) return false;
+      }
       if (this.cave && this.ceilAt(x, z) - this.floorAt(x, z) < .5 * s + .3) return false;
     }
     return true;
@@ -304,6 +317,11 @@ class World {
   walkable(x, z, y, step) {
     if (this.wAt(x, z) > .7) return false;
     { const t = this.objTop(x, z); if (t > y + step && this.objBot(x, z) < y + .9) return false; }
+    for (const c of this.near(x, z)) {
+      if (c.leaf) continue;
+      const top = this.topAt(c, x, z);
+      if (top > y + step && c.bot < y + .9) return false;
+    }
     const f = this.groundAt(x, z, y);
     if (f > y + step) return false;
     if (this.cave && this.ceilAt(x, z) - Math.max(f, y) < .75) return false;
@@ -628,6 +646,10 @@ class World {
     glow.scale.set(7, 7, 1); glow.position.set(m.x, y + 1.2, m.z); this.group.add(glow);
     const dome = natMesh('anthill', 'misc'); if (dome) { const R = m.r * 1.08; dome.scale.set(R, m.h / .42 * 1.02, R); dome.position.set(m.x, this.floorAt(m.x + m.r * 1.15, m.z) - .3, m.z); this.group.add(dome); this.raster(dome); }
     const rim = natMesh('nest_rim', 'misc'); if (rim && !dome) { rim.scale.setScalar(2.7); rim.position.set(m.x, y - .1, m.z); this.group.add(rim); this.raster(rim); }
+    // Le dôme était seulement rendu/rastérisé, sans colliseur latéral : on pouvait
+    // le traverser selon l'angle d'approche. L'ouverture centrale reste libre.
+    const shell = this.addCol(m.x, m.z, m.r * 1.03, y + m.h, y - .2);
+    shell.dome = { y0: y - .2, h: m.h + .2, R: m.r * 1.03, holeR: 2.6 };
     // granules rouges du dôme
     const rg = this.rockGeo(99), im = new T.InstancedMesh(rg, new T.MeshStandardMaterial({ color: '#8a4a2c', roughness: .9 }), 420);
     const mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = new T.Vector3(), p = new T.Vector3(), r = mkRng(5);

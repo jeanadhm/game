@@ -212,6 +212,10 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
     P.fwd.addScaledVector(P.up, -P.fwd.dot(P.up)).normalize();
   }
   function walk(dt, f, st, spd) {
+    // Point de repli horizontal : les contrôles joueur doivent appliquer la même
+    // vérification de volume que les IA, sinon certains meshes décoratifs peuvent
+    // être franchis en une image de mouvement.
+    const safeX = P.pos.x, safeZ = P.pos.z;
     RT.crossVectors(P.fwd, P.up).normalize();
     if (IN.fly) { IN.fly = false; if (P.flying) P.flying = false; else if (P.wing > 10) { P.flying = true; P.onGround = false; P.vel.y = Math.max(P.vel.y, 3); setUp(WUP, 1); SFX.wings(); } else HUD.notice('Ailes fatiguées : repose-toi au sol', 1.6); }
     if (P.flying) {
@@ -273,7 +277,13 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
       }
       // sur un mur sans maintenir l'escalade : on se détache
       if (P.onGround && !canClimb(P.up)) { P.onGround = false; P.vel.addScaledVector(P.up, 1.5); }
-      if (P.up.y > .6) world.pushOut(P.pos, .38);
+      if (P.up.y > .6) {
+        if (!world.bodyFree(P.pos, P.yaw, 1)) {
+          P.pos.x = safeX; P.pos.z = safeZ;
+          world.unstick(P.pos, P.yaw, 1);
+          P.vel.x *= .2; P.vel.z *= .2;
+        } else world.pushOut(P.pos, .38);
+      }
     } else {
       // en l'air : gravité du monde, la tête se redresse peu à peu
       IN.jump = false;
@@ -293,6 +303,13 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
       if (world.cave && cy > world.ceilAt(P.pos.x, P.pos.z) && Math.abs(cy - world.ceilAt(P.pos.x, P.pos.z)) < Math.abs(cy - fl)) { P.pos.y = world.ceilAt(P.pos.x, P.pos.z) - .02; }
       else P.pos.y = fl + .02;
       setUp(world.terrNormal(P.pos), 1); P.onGround = true; P.vel.set(0, 0, 0);
+    }
+    // Même filet de sécurité après un saut ou une chute, pour les obstacles dont
+    // la surface est plus fine que le pas du raycast de déplacement.
+    if (P.up.y > .6 && !world.bodyFree(P.pos, P.yaw, 1)) {
+      P.pos.x = safeX; P.pos.z = safeZ;
+      world.unstick(P.pos, P.yaw, 1);
+      P.vel.x *= .2; P.vel.z *= .2;
     }
   }
 
