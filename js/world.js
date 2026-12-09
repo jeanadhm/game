@@ -121,16 +121,17 @@ class World {
     // arête traitée comme un mur par le raycast. On y taille une galerie
     // centrale continue, avec sol régulier et hauteur libre garantie.
     const route = L.safeRoutes || EMPTY, walkR = L.safeWalkRadius || 0;
-    let inRoyalPassage = false;
+    let passageDist = Infinity;
     for (let i = 0; i < route.length - 1; i++) {
       const a = route[i], b = route[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], d2 = dx * dx + dz * dz || 1;
       const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / d2, 0, 1);
-      if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) <= walkR) { inRoyalPassage = true; break; }
+      passageDist = Math.min(passageDist, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
     }
-    if (inRoyalPassage) {
-      f = base;
-      c = Math.max(c, f + 4.8);
-      w = Math.min(w, .08);
+    if (walkR > 0 && passageDist < walkR + 1.1) {
+      const blend = 1 - smoothstep(walkR, walkR + 1.1, passageDist);
+      f = lerp(f, base, blend);
+      c = lerp(c, Math.max(c, base + 4.8), blend);
+      w = lerp(w, Math.min(w, .08), blend);
     }
     if (f > c) f = c = (f + c) / 2;
     return { f, c, w };
@@ -640,6 +641,11 @@ class World {
   }
   update(t) {
     if (this.windU) this.windU.value = t;
+    for (const { light, phase } of this.caveLights || EMPTY) light.intensity = 1.7 + .16 * Math.sin(t * 1.2 + phase);
+    for (const { mesh, phase, angle, size } of this.larvae || EMPTY) {
+      mesh.rotation.y = angle + .12 * Math.sin(t * 2.8 + phase);
+      mesh.scale.z = size * (1 + .07 * Math.sin(t * 3.4 + phase));
+    }
     if (this.pushU) this.pushU.value.copy(P.pos);
     for (const f of this.flowers) { const g = Math.max(0, Math.sin(t * 1.5 - f.ph * .1)); f.lean.rotation.z = f.z0 + Math.sin(t * 1.1 + f.ph) * .025 + g * g * .05; f.lean.rotation.x = f.x0 + Math.sin(t * .9 + f.ph * 2) * .02; }
   }
@@ -740,14 +746,19 @@ class World {
   // --- décor des galeries
   decorCave(rng) {
     const L = this.L, g = this.group;
+    this.caveLights = [];
+    this.larvae = [];
     // Le couloir principal d'une fourmilière est sacré : aucun caillou, arche
     // ou racine ne doit pouvoir fermer l'entrée ni le passage vers la Reine.
-    const route = L.safeRoutes || EMPTY, routeR = L.safeRadius || 0;
     const onRoute = (x, z, margin = 0) => {
+      if (nearRoute(L.safeRoutes || EMPTY, (L.safeRadius || 0) + margin, x, z)) return true;
+      return (L.rooms || EMPTY).some(room => room.route && nearRoute(room.route, 1.15 + margin, x, z));
+    };
+    const nearRoute = (route, radius, x, z) => {
       for (let i = 0; i < route.length - 1; i++) {
         const a = route[i], b = route[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], q = dx * dx + dz * dz || 1;
         const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / q, 0, 1);
-        if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < routeR + margin) return true;
+        if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < radius) return true;
       }
       return false;
     };
@@ -759,7 +770,6 @@ class World {
       return null;
     };
     // champignons lumineux
-    const lights = [];
     for (const f of L.fungus || EMPTY) {
       const col = new T.Color(f.color || '#6dffd6');
       const capM = new T.MeshStandardMaterial({ color: col.clone().multiplyScalar(.35), emissive: col, emissiveIntensity: .5, roughness: .4 });
@@ -776,7 +786,12 @@ class World {
       }
       const sp = new T.Sprite(new T.SpriteMaterial({ map: TEX.glow, color: col, transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending }));
       sp.scale.set(9, 9, 1); sp.position.set(f.x, this.floorAt(f.x, f.z) + 1.4, f.z); g.add(sp);
-      if (f.light && lights.length < 6) { const l = new T.PointLight(col, 1.7, 20, 1.6); l.position.set(f.x, this.floorAt(f.x, f.z) + 2.2, f.z); g.add(l); lights.push(l); }
+      if (f.light && this.caveLights.length < 6) {
+        const light = new T.PointLight(col, 1.7, 20, 1.6);
+        light.position.set(f.x, this.floorAt(f.x, f.z) + 2.2, f.z);
+        g.add(light);
+        this.caveLights.push({ light, phase: f.x * .7 + f.z * .3 });
+      }
     }
     // racines suspendues
     const rootM = new T.MeshStandardMaterial({ color: '#5a3b22', roughness: .9 });
@@ -818,13 +833,21 @@ class World {
     const eggM = new T.MeshPhysicalMaterial({ color: '#f3ead2', roughness: .35, clearcoat: .6, transmission: 0 });
     for (const nu of L.nursery || EMPTY) for (let i = 0; i < nu.n; i++) {
       const spot = openSpot(nu.x, nu.z, nu.r); if (!spot) continue; const [x, z] = spot, y = this.floorAt(x, z);
-      const ne = natMesh(i % 3 ? 'egg' : 'larva', 'soft'); if (ne) { ne.scale.setScalar(i % 3 ? .3 : .55); ne.position.set(x, y + (i % 3 ? .18 : .12), z); ne.rotation.y = rng() * 6; g.add(ne); continue; }
+      const ne = natMesh(i % 3 ? 'egg' : 'larva', 'soft');
+      if (ne) {
+        ne.scale.setScalar(i % 3 ? .3 : .55);
+        ne.position.set(x, y + (i % 3 ? .18 : .12), z);
+        ne.rotation.y = rng() * 6;
+        g.add(ne);
+        if (!(i % 3)) this.larvae.push({ mesh: ne, phase: i * 1.7, angle: ne.rotation.y, size: ne.scale.z });
+        continue;
+      }
       if (i % 3) { const m = new T.Mesh(ANT.sph, eggM); m.scale.set(.22, .2, .32); m.position.set(x, y + .2, z); m.rotation.y = rng() * 6; g.add(m); }
       else { const m = new T.Mesh(new T.TorusGeometry(.4, .22, 10, 16, 4.2), eggM); m.position.set(x, y + .25, z); m.rotation.set(Math.PI / 2, 0, rng() * 6); g.add(m); }
     }
     // Sécurité supplémentaire : on efface la collision de tout décor déjà
     // rasterisé sur le chemin protégé (anciennes arches, futures variantes).
-    if (route.length > 1) for (let rr = 0; rr < this.on; rr++) for (let cc = 0; cc < this.on; cc++) {
+    if (L.safeRoutes?.length > 1) for (let rr = 0; rr < this.on; rr++) for (let cc = 0; cc < this.on; cc++) {
       const x = -this.half + cc * this.ores, z = -this.half + rr * this.ores;
       if (!onRoute(x, z)) continue;
       const i = rr * this.on + cc; this.otop[i] = -1e9; this.obot[i] = 1e9; this.opass[i] = 0;

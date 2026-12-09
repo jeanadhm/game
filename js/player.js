@@ -180,21 +180,23 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
   P.headPos = headPos;
   function thirdPerson(dt) {
     if (!P.model) {
-      P.model = buildAnt({ body: '#151311', gaster: '#0b0a09', head: 1.15, legLen: 1.05, wingsShown: false }); scene.add(P.model.root);
+      P.model = buildAnt({ body: '#302522', gaster: '#201918', legs: '#372a24', head: 1.18, legLen: 1.05, wingsShown: false }); scene.add(P.model.root);
       P.model.onStep = L => { if (L.i === 0) SFX.tap(1); };
       const sm = VM.shield.material.clone(); sm.side = T.DoubleSide; P.bubble = new T.Mesh(new T.SphereGeometry(1, 32, 16), sm); P.bubble.visible = false; scene.add(P.bubble);
     }
     const head = T3.copy(P.pos).addScaledVector(P.up, .55);
     const vd = HV.set(0, 0, -1).applyQuaternion(cam.quaternion), uc = SH.set(0, 1, 0).applyQuaternion(cam.quaternion);
     const want = T4.copy(head).addScaledVector(vd, -3.3).addScaledVector(uc, .75), dir = want.sub(head), L = dir.length(); dir.normalize();
-    const h = world.raycast(head, dir, L + .3), dd = h ? Math.max(.5, h.d - .3) : L;
-    P.tpsD = P.tpsD ? lerp(P.tpsD, dd, Math.min(1, dt * (dd < P.tpsD ? 25 : 4))) : dd;
+    const h = world.raycast(head, dir, L), dd = h ? Math.max(.08, h.d - .28) : L;
+    P.tpsD = P.tpsD ? Math.min(dd, lerp(P.tpsD, dd, Math.min(1, dt * 5))) : dd;
     cam.position.copy(head).addScaledVector(dir, P.tpsD);
   }
   P.syncModel = dt => {
     const show = G.view !== 'fps' && G.state !== 'title' && G.mode !== undefined;
-    if (!P.model) return; P.model.root.visible = show && !P.dead; P.bubble.visible = show && P.shieldT > 0;
-    if (!show) return;
+    if (!P.model) return;
+    P.model.root.visible = show && !P.dead && P.tpsD > .72;
+    P.bubble.visible = P.model.root.visible && P.shieldT > 0;
+    if (!show) { OW.syncCarry(VM.root, true); return; }
     const m = P.model, r = m.root;
     MB.makeBasis(T4.crossVectors(P.up, P.fwd).normalize(), P.up, P.fwd); QB.setFromRotationMatrix(MB);
     r.quaternion.slerp(QB, Math.min(1, dt * 14)); r.position.copy(P.pos);
@@ -203,7 +205,7 @@ const VM = { scene: new T.Scene(), cam: new T.PerspectiveCamera(62, 1, .01, 20),
     m.setOpen(P.biteT > 0 ? .7 : P.carry ? .4 : .12);
     m.anim(dt, P.onGround ? P.vel.length() : 0, P.vel);
     if (P.bubble.visible) { P.bubble.position.copy(P.pos).addScaledVector(P.up, .4); P.bubble.scale.setScalar(1.1); P.bubble.material.opacity = VM.shield.material.opacity; P.bubble.material.map.offset.x = G.time * .05; }
-    if (OW.carryMesh) { if (OW.carryMesh.parent !== r) { r.add(OW.carryMesh); OW.carryMesh.scale.multiplyScalar(5); OW.carryMesh.position.set(0, .4, .85); } }
+    OW.syncCarry(r, false);
   };
   function setUp(n, k) {
     const nu = O.copy(P.up).lerp(n, k).normalize();

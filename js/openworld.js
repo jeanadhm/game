@@ -125,7 +125,7 @@ class OpenWorld extends World {
           float gust = max(0., sin(dot(ip.xz, vec2(.05, .032)) - uTime * 1.5)); gust *= gust;
           float sway = sin(uTime * 2.2 + ip.x * .37 + ip.z * .29) * .1 + sin(uTime * 3.7 + ip.z * .6) * .04 + gust * .6 + .12;
           mvPosition.xz += normalize(vec2(1., .55)) * sway * hh * min(H, 22.) * .3;
-          vec2 dp = mvPosition.xz - uPush.xz; float pr = smoothstep(2.6, .3, length(dp)) * step(abs(uPush.y - ip.y), 6.);
+          vec2 dp = mvPosition.xz - uPush.xz; float pr = (1. - smoothstep(.3, 2.6, length(dp))) * step(abs(uPush.y - ip.y), 6.);
           mvPosition.xz += normalize(dp + 1e-4) * pr * hh * 2.2; mvPosition.y -= pr * hh * 1.1;
         #endif
         mvPosition = modelViewMatrix * mvPosition;
@@ -231,10 +231,12 @@ class OpenWorld extends World {
   }
   bakeChunk(ch) {
     const geo = new T.PlaneGeometry(CH, CH, CHN, CHN); geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position, nrm = geo.attributes.normal, col = new Float32Array(pos.count * 3), e = .5;
+    const pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv;
+    const col = new Float32Array(pos.count * 3), e = .5;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + ch.x0 + CH / 2, z = pos.getZ(i) + ch.z0 + CH / 2, f = this.floorAt(x, z);
       pos.setXYZ(i, x, f, z);
+      uv.setXY(i, x / CH, -z / CH);
       const n = new T.Vector3(this.floorAt(x - e, z) - this.floorAt(x + e, z), 2 * e, this.floorAt(x, z - e) - this.floorAt(x, z + e)).normalize(); nrm.setXYZ(i, n.x, n.y, n.z);
       const b = this.biome(x, z), v = .8 + NOISE.fbm(x / 6, z / 6, 3) * .5, gp = NOISE.fbm(x / 20 + 9, z / 20, 2);
       let r = .72 * v, g = .58 * v, bl = .42 * v;

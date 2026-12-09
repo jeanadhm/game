@@ -18,7 +18,7 @@ function aim(obj, dir) { obj.quaternion.setFromUnitVectors(X_AXIS, dir.clone().n
 // modèle de secours, entièrement généré par le code (si models/ant.glb ne se charge pas)
 function buildAntProc(o) {
   const root = new T.Group(), body = new T.Group(); root.add(body); root.rotation.order = 'YXZ';
-  const mB = chitinMat(o.body), mG = chitinMat(o.gaster, .22), mL = chitinMat(o.legs || o.body, .42);
+  const mB = chitinMat(o.body), mG = chitinMat(o.gaster, .34), mL = chitinMat(o.legs || o.body, .42);
   const mE = new T.MeshPhysicalMaterial({ color: '#060606', roughness: .05, clearcoat: 1 });
   const hs = o.head || 1, ll = o.legLen || 1;
   const blob = (m, sx, sy, sz, x, y, z, p = body) => { const s = new T.Mesh(ANT.sph, m); s.scale.set(sx, sy, sz); s.position.set(x, y, z); s.castShadow = true; p.add(s); return s; };
@@ -27,6 +27,7 @@ function buildAntProc(o) {
   const gaster = new T.Group(); gaster.position.set(0, .36, -.2); gaster.rotation.x = -.3; body.add(gaster);
   blob(mG, .3, .26, .4, 0, 0, -.3, gaster);
   for (let i = 0; i < 3; i++) { const dz = .16 - i * .17, k = Math.sqrt(Math.max(0, 1 - (dz / .4) ** 2)); blob(mG, .3 * k + .012, .26 * k + .01, .035, 0, 0, -.3 + dz, gaster); }
+  gaster.scale.setScalar(o.gasterScale || 1);
   blob(mB, .07, .075, .08, 0, .33, -.12);                   // pétiole
   blob(mB, .12, .12, .27, 0, .37, .07).rotation.x = .18;     // mésosome
   blob(mB, .105, .1, .11, 0, .42, .2);                        // pronotum
@@ -65,18 +66,19 @@ function buildAntProc(o) {
   }
   body.position.y = (ll - 1) * .25;
   const wings = [];
-  if (o.wings) {
-    const wm = new T.MeshPhysicalMaterial({ color: '#dfe8ff', roughness: .1, transparent: true, opacity: .3, side: T.DoubleSide, clearcoat: 1, depthWrite: false });
+  let wingMat;
+  if (o.wings || o.wingsShown !== undefined) {
+    wingMat = new T.MeshPhysicalMaterial({ color: '#dfe8ff', roughness: .1, transparent: true, opacity: .3, side: T.DoubleSide, clearcoat: 1, depthWrite: false });
     for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
       const p = new T.Group(); p.position.set(s * .06, .47, .12 - k * .1); body.add(p);
-      const m = new T.Mesh(ANT.wing, wm); m.scale.set(s * (k ? .78 : 1.05), 1, 1); m.rotation.x = -Math.PI / 2; p.add(m);
-      p.rotation.y = s * (k ? .6 : .32); wings.push({ p, s, k });
+      const m = new T.Mesh(ANT.wing, wingMat); m.scale.set(s * (k ? .78 : 1.05), 1, 1); m.rotation.x = -Math.PI / 2; p.add(m);
+      p.rotation.y = s * (k ? .6 : .32); p.visible = !!(o.wings || o.wingsShown); wings.push({ p, s, k });
     }
   }
 
   let ph = Math.random() * 6, tw = Math.random() * 6, open = 0, openT = .12, curl = 0, lift = 0;
   return {
-    root, body, head, gaster, legs, mats: [mB, mG, mL],
+    root, body, head, gaster, legs, mats: [mB, mG, mL, mE],
     hit: [
       { p: new T.Vector3(0, .44, .36 + .07 * hs), r: .2 * hs, head: true },
       { p: new T.Vector3(0, .37, .08), r: .19 },
@@ -85,7 +87,11 @@ function buildAntProc(o) {
     setOpen(v) { openT = v; },
     setCurl(v) { curl = v; },
     setLift(v) { lift = v; },
-    _b: [mB, mG, mL].map(m => m.color.clone()),
+    resetFeet() { ph = 0; },
+    setIK() {},
+    setWings(v) { for (const w of wings) w.p.visible = v; },
+    dispose() { for (const m of this.mats) m.dispose(); wingMat?.dispose(); },
+    _b: [mB, mG, mL, mE].map(m => m.color.clone()),
     setBurn(k) { this.mats.forEach((m, i) => { m.color.copy(this._b[i]).lerp(CHAR, k); m.clearcoat = 1 - k; }); },
     setFade(k) { for (const m of this.mats) { m.transparent = k < 1; m.opacity = k; } },
     flap(t) { for (const w of wings) w.p.rotation.z = w.s * (Math.sin(t * 46 + w.k * .9) * .7 + .15); },
@@ -126,7 +132,7 @@ function buildAnt(o) {
   if (!ANT.gltf) return buildAntProc(o);
   const g = ANT.gltf, model = T.SkeletonUtils.clone(g.scene);
   const root = new T.Group(), body = new T.Group(); root.rotation.order = 'YXZ'; body.rotation.order = 'YXZ'; root.add(body); body.add(model);
-  const mB = chitinMat(o.body), mG = chitinMat(o.gaster, .22), mL = chitinMat(o.legs || o.body, .4);
+  const mB = chitinMat(o.body), mG = chitinMat(o.gaster, .34), mL = chitinMat(o.legs || o.body, .4);
   const mE = new T.MeshPhysicalMaterial({ color: '#050505', roughness: .05, clearcoat: 1 });
   const mW = new T.MeshPhysicalMaterial({ color: '#dfe8ff', roughness: .1, transparent: true, opacity: .32, side: T.DoubleSide, clearcoat: 1, depthWrite: false });
   const map = { body: mB, gaster: mG, leg: mL, eye: mE, wing: mW };
@@ -140,6 +146,7 @@ function buildAnt(o) {
   const rig = {}, q = new T.Quaternion();
   for (const k in B) { const b = B[k]; b.getWorldQuaternion(q); q.invert(); rig[k] = { rest: b.quaternion.clone(), up: UPV.clone().applyQuaternion(q), x: XV.clone().applyQuaternion(q), z: ZV.clone().applyQuaternion(q) }; }
   const setRot = (k, axis, ang) => { const r = rig[k]; if (!r) return; B[k].quaternion.copy(r.rest).multiply(q.setFromAxisAngle(r[axis], ang)); };
+  const previous = new T.Vector3(), velocity = new T.Vector3();
   // pattes : position de repos de la cheville (repère du modèle), axes des os
   const legs = [];
   for (let i = 0; i < 3; i++) for (const [S, s] of [['L', -1], ['R', 1]]) {
@@ -172,11 +179,12 @@ function buildAnt(o) {
     knee.copy(hip).addScaledVector(dir, a * ca).addScaledVector(pole, a * sa);
     aimBone(L.fe, L.axF, IKV[6].copy(knee).sub(hip).normalize(), rig['femur' + L.i + L.S].rest);
     L.ti.getWorldPosition(kn);
-    aimBone(L.ti, L.axT, IKV[6].copy(target).sub(kn).normalize(), rig['tibia' + L.i + L.S].rest);
+    aimBone(L.ti, L.axT, IKV[6].copy(hip).addScaledVector(dir, d).sub(kn).normalize(), rig['tibia' + L.i + L.S].rest);
     aimBone(L.ta, L.axA, IKV[6].copy(out).multiplyScalar(.5).sub(up).normalize(), rig['tarsus' + L.i + L.S].rest);
   }
   const api = {
     root, body, head: B.head, gaster: B.gaster, mats, legs, ik: ikOn, onStep: null,
+    dispose() { for (const m of [...mats, mE, mW]) m.dispose(); },
     hit: [
       { p: new T.Vector3(0, .44, .36 + .07 * hs), r: .2 * hs, head: true },
       { p: new T.Vector3(0, .38, .08), r: .19 },
@@ -191,8 +199,7 @@ function buildAnt(o) {
     setWings(v) { model.traverse(m => { if (m.isMesh && m.material === mW) m.visible = v; }); },
     flap(t) { for (let k = 0; k < 2; k++) for (const [S, s] of [['L', -1], ['R', 1]]) setRot('wing' + k + S, 'z', s * (Math.sin(t * 46 + k * .9) * .7 + .15)); },
     resetFeet() { init = false; },
-    // vel : vitesse au sol (monde). speed : vitesse relative à la taille.
-    anim(dt, speed, vel) {
+    anim(dt) {
       mixer.update(dt);
       open += (openT - open) * Math.min(1, dt * 18);
       setRot('mandL', 'up', -open); setRot('mandR', 'up', open);
@@ -203,15 +210,21 @@ function buildAnt(o) {
         body.position.y = 0; body.rotation.set(0, 0, 0);
         return;
       }
-      const sc = root.scale.x, vx = vel ? vel.x : 0, vz = vel ? vel.z : 0, sp = Math.hypot(vx, vz);
+      if (dt <= 0 || !legs.length) return;
+      const sc = root.scale.x;
+      if (init && previous.distanceToSquared(root.position) > (3 * sc) ** 2) init = false;
+      if (init) velocity.copy(root.position).sub(previous).multiplyScalar(1 / dt).setY(0);
+      else { velocity.set(0, 0, 0); bodyY = pitchB = rollB = 0; body.position.y = 0; body.rotation.set(0, 0, 0); }
+      previous.copy(root.position);
+      const sp = velocity.length();
       // corps : hauteur et inclinaison d'après les pieds posés
       if (init) {
         let sy = 0, f = 0, bk = 0, l = 0, r = 0;
         for (const L of legs) { sy += L.foot.y; if (L.i === 0) f += L.foot.y; if (L.i === 2) bk += L.foot.y; if (L.s < 0) l += L.foot.y; else r += L.foot.y; }
         const avg = sy / legs.length - root.position.y;
-        bodyY += ((avg - legs[0].drop * sc) / sc * .7 - bodyY) * Math.min(1, dt * 10);
-        pitchB += (Math.atan2((f - bk) / 2, .7 * sc) - pitchB) * Math.min(1, dt * 8);
-        rollB += (Math.atan2((r - l) / 3, 1.1 * sc) - rollB) * Math.min(1, dt * 8);
+        bodyY += (clamp((avg / sc - legs[0].drop * .55) * .6, -.10, .14) - bodyY) * Math.min(1, dt * 10);
+        pitchB += (clamp(Math.atan2((f - bk) / 2, .7 * sc), -.42, .42) - pitchB) * Math.min(1, dt * 8);
+        rollB += (clamp(Math.atan2((r - l) / 3, 1.1 * sc), -.36, .36) - rollB) * Math.min(1, dt * 8);
         let stepping = 0; for (const L of legs) if (L.t < 1) stepping += Math.sin(Math.PI * L.t);
         body.position.y = bodyY + stepping * .006;
         body.rotation.x = -pitchB; body.rotation.z = rollB * .8;
@@ -219,11 +232,14 @@ function buildAnt(o) {
       root.updateMatrixWorld(true);
       const outV = IKV[4].set(0, 0, 0), up = new T.Vector3(0, 1, 0).applyQuaternion(root.quaternion);
       const yQ = IKQ[3].setFromAxisAngle(UPV, root.rotation.y);
-      const rel = sp / sc, dur = clamp(.2 - rel * .03, .05, .2), lead = dur * 1.6 + .04, thr = .17 * sc + Math.min(.24 * sc, sp * .03), gy = root.position.y + 1.2 * sc;
+      const rel = sp / sc, dur = clamp(.17 - rel * .017, .055, .17);
+      const lead = Math.min(dur * .65, .22 * sc / Math.max(sp, .001));
+      const thr = .16 * sc, gy = root.position.y + .32 * sc;
       for (const L of legs) {
         L.goal.copy(L.home); L.goal.y = 0; model.localToWorld(L.goal);
-        L.goal.x += vx * lead; L.goal.z += vz * lead;
-        L.goal.y = world.groundAt(L.goal.x, L.goal.z, gy) + L.drop * sc * .55;
+        L.goal.x += velocity.x * lead; L.goal.z += velocity.z * lead;
+        const ground = world.groundAt(L.goal.x, L.goal.z, gy);
+        L.goal.y = clamp(ground - root.position.y, -.32 * sc, .24 * sc) + root.position.y + L.drop * sc * .55;
         if (!init) { L.foot.copy(L.goal); L.t = 1; }
       }
       init = true;

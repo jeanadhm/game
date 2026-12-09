@@ -233,13 +233,18 @@ const COL = { list: [], nests: [], player: null, events: [], t: 0, raids: [], ar
 
   // --- plan d'une fourmilière souterraine (la tienne ou celle d'une rivale)
   COL.nestLevel = c => {
-    const shapes = [{ x: 0, z: -44, r: 7, h: 6 }, { a: [0, -44], b: [0, -14], r: 2.8, h: 4.6 }, { x: 0, z: -6, r: 8, h: 7 }, { a: [0, -6], b: [0, 22], r: 2.8, h: 4.6 }, { x: 0, z: 30, r: 11, h: 10 }];
+    const hub = [0, -6];
+    const shapes = [
+      { x: 0, z: -44, r: 7, h: 6 }, { a: [0, -44], b: hub, r: 2.8, h: 4.6 },
+      { x: 0, z: -6, r: 8, h: 7 }, { a: hub, b: [0, 30], r: 2.8, h: 4.6 },
+      { x: 0, z: 30, r: 11, h: 10 },
+    ];
     const fungus = [{ x: 0, z: -44, n: 6, color: '#6dffd6', light: true }, { x: 0, z: -6, n: 8, color: '#6dffd6', light: true }, { x: 0, z: 30, n: 10, r: 7, color: c.player ? '#c8ff6a' : '#ff7a3a', light: true }];
     const seeds = [], nursery = [], rooms = [];
     c.chambers.forEach((type, i) => {
       const [x, z] = CHAMBER_SLOTS[i], mx = x * .5 + (z > 10 ? 6 * Math.sign(x) : 0), mz = (z - 6) * .5 - 4;
       shapes.push({ x, z, r: 8, h: 7 }, { a: [0, -6], b: [mx, mz], r: 2.6, h: 4.4 }, { a: [mx, mz], b: [x, z], r: 2.6, h: 4.4 });
-      rooms.push({ type, x, z });
+      rooms.push({ type, x, z, route: [hub, [mx, mz], [x, z]] });
       if (type === 'grenier') seeds.push({ x, z, n: Math.min(60, 10 + Math.round(c.food / 4)), r: 6 });
       if (type === 'nurserie') nursery.push({ x, z, n: Math.min(40, 8 + c.eggs.length * 2), r: 6 });
       if (type === 'champignon') fungus.push({ x, z, n: 24, r: 6, color: '#7dff8a', light: i < 3 });

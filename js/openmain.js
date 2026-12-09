@@ -35,7 +35,7 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     const s = cont ? load() : null;
     if (!s) COL.newGame(1 + Math.floor(Math.random() * 9999));
     if (G.chapterWorld) G.chapterWorld.clear();
-    EN.clear(); PK.clear(); FX.clear(); ALLY.clear(); HUD.boss(null, null); HUD.clearSay(); HUD.prompt('');
+    EN.clear(); PK.clear(); FX.clear(); ALLY.clear(); clearAmb(); HUD.boss(null, null); HUD.clearSay(); HUD.prompt('');
     if (OW.surface) OW.surface.clear();
     OW.surface = new OpenWorld(scene, COL.seed); world = OW.surface; OW.mode = 'surface';
     setEnv(false);
@@ -77,9 +77,12 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     if (guards.length > gwant) { const a = guards[guards.length - 1]; scene.remove(a.ant.root); ALLY.list.splice(ALLY.list.indexOf(a), 1); HUD.allies(); }
     else if (guards.length < gwant) { const sp = COL.player.species; ALLY.spawnSquad({ name: 'Garde', body: sp.body, gaster: sp.gaster, head: 1.3, ranged: Math.random() < .3, slot: 0, guard: true, guardAt: COL.player, ang: Math.random() * 6.28 }); HUD.allies(); }
     // tes ouvrières vont et viennent entre la fourmilière et la nourriture
-    const p = COL.player, want = OW.mode === 'surface' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 90 ? Math.min(8, Math.ceil(p.workers / 3)) : 0;
-    while (OW.amb.length > want) { const a = OW.amb.pop(); scene.remove(a.ant.root); }
-    if (OW.amb.length < want) spawnAmb(p.x + rand(-4, 4), p.z + rand(-4, 4));
+    const p = COL.player, want = Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 90 ? Math.min(14, Math.ceil(p.workers / 2)) : 0;
+    while (OW.amb.length > want) removeWorker(OW.amb.pop());
+    for (let i = 0; i < 2 && OW.amb.length < want; i++) {
+      const angle = rand(0, Math.PI * 2), radius = p.r + rand(1, 4);
+      spawnAmb(p.x + Math.cos(angle) * radius, p.z + Math.sin(angle) * radius);
+    }
     predators();
   }
   // Les prédateurs ne sont pas attachés à un nid : ils arrivent, patrouillent et
@@ -116,44 +119,174 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     if (type === 'worker') e.home.set(c.x + Math.cos(a) * rand(14, 34), e.pos.y, c.z + Math.sin(a) * rand(14, 34));
     return e;
   }
+  const workerColors = [
+    { body: '#39251b', gaster: '#291a15', legs: '#433023' },
+    { body: '#302522', gaster: '#211b18', legs: '#3b3129' },
+    { body: '#443026', gaster: '#2b1c17', legs: '#4a3428' },
+  ];
+  const workerTurns = [.65, -.65, 1.2, -1.2, 1.8, -1.8];
+  let cargoMat;
   function spawnAmb(x, z) {
-    const ant = buildAnt({ body: '#151311', gaster: '#0b0a09', head: .84, legLen: 1.08, gasterScale: .78 }); ant.root.scale.setScalar(.75);
-    const a = { ant, pos: new T.Vector3(x, world.groundAt(x, z, 99), z), vel: new T.Vector3(), yaw: 0, goal: null, carry: null, t: 0, hp: 22, dead: false, isWorker: true,
-      damage(amt) { if (this.dead) return; this.hp -= amt; this.flee = 4; if (this.hp <= 0) { this.dead = true; scene.remove(this.ant.root); COL.player.workers = Math.max(1, COL.player.workers - 1); HUD.feed('Une de tes ouvrières a été tuée'); } } };
-    ant.root.position.copy(a.pos); scene.add(ant.root); OW.amb.push(a);
+    const color = workerColors[OW.amb.length % workerColors.length];
+    const ant = buildAnt({ ...color, head: .84, legLen: 1.05, gasterScale: .78 });
+    const scale = rand(.65, .79);
+    ant.root.scale.setScalar(scale);
+    cargoMat ||= new T.MeshStandardMaterial({ color: '#b99455', roughness: .82 });
+    const cargo = new T.Mesh(ANT.sph, cargoMat);
+    cargo.scale.set(.15, .13, .24);
+    cargo.position.set(0, .37, .74);
+    cargo.castShadow = true;
+    cargo.visible = false;
+    ant.body.add(cargo);
+    const [sx, sz] = world.openNear(x, z, scale);
+    const a = {
+      ant, cargo, scale, pos: new T.Vector3(sx, world.groundAt(sx, sz, 99), sz),
+      vel: new T.Vector3(), yaw: rand(-Math.PI, Math.PI), speed: rand(2.8, 4.1),
+      path: [], wait: rand(0, .8), blocked: 0, detour: 0, turn: 0,
+      trip: null, room: null, flee: 0, escaping: false, hp: 22, dead: false, isWorker: true,
+      damage(amt) {
+        if (this.dead) return;
+        this.hp -= amt;
+        this.flee = 4;
+        if (this.hp <= 0) {
+          this.dead = true;
+          removeWorker(this);
+          COL.player.workers = Math.max(0, COL.player.workers - 1);
+          HUD.feed('Une de tes ouvrières a été tuée');
+        }
+      },
+    };
+    ant.root.position.copy(a.pos);
+    ant.root.rotation.y = a.yaw;
+    scene.add(ant.root);
+    OW.amb.push(a);
   }
-  function clearAmb() { for (const a of OW.amb) scene.remove(a.ant.root); OW.amb = []; if (OW.queen) { scene.remove(OW.queen.root); OW.queen = null; } }
+  function removeWorker(a) {
+    scene.remove(a.ant.root);
+    a.ant.dispose();
+  }
+  function clearAmb() {
+    for (const a of OW.amb) if (!a.dead) removeWorker(a);
+    OW.amb = [];
+    if (OW.queen) { scene.remove(OW.queen.root); OW.queen.dispose?.(); OW.queen = null; }
+  }
+  function queueNestWorkers(c) {
+    const count = Math.min(12, Math.ceil(c.workers / 2));
+    for (let i = 0; i < count; i++) {
+      const z = i % 3 === 0 ? -42 : i % 3 === 1 ? -6 : 25;
+      spawnAmb(rand(-2, 2), z + rand(-2, 2));
+    }
+  }
+  function beginTrip(a, home) {
+    if (!home) {
+      const rooms = world.L.rooms;
+      const destination = Math.random() < .62 && rooms.length ? rooms[Math.floor(Math.random() * rooms.length)] : null;
+      const route = a.room ? a.room.route.slice(0, -1).reverse() : [[0, -6]];
+      a.room = destination;
+      a.path = route.concat(destination ? destination.route.slice(1) : [[rand(-1, 1), Math.random() < .65 ? 25 : -42]]);
+      a.trip = destination?.type === 'grenier' ? 'store' : 'visit';
+      return;
+    }
+    if (a.cargo.visible || a.escaping) {
+      const angle = Math.atan2(a.pos.z - home.z, a.pos.x - home.x) + rand(-.24, .24);
+      a.path = [[home.x + Math.cos(angle) * (home.r + 1), home.z + Math.sin(angle) * (home.r + 1)]];
+      a.trip = 'return';
+      return;
+    }
+    const foods = OW.surface.food.filter(f => !f.taken && !f.heavy && Math.hypot(f.x - home.x, f.z - home.z) < 55 && Math.hypot(f.x - a.pos.x, f.z - a.pos.z) > 3);
+    const food = foods[Math.floor(rand(0, foods.length))];
+    if (food) {
+      a.path = [[food.x, food.z]];
+      a.trip = food;
+    } else {
+      const angle = rand(0, Math.PI * 2), radius = home.r + rand(4, 15);
+      a.path = [[home.x + Math.cos(angle) * radius, home.z + Math.sin(angle) * radius]];
+      a.trip = 'visit';
+    }
+  }
+  function finishTrip(a, home) {
+    if (home) {
+      a.cargo.visible = typeof a.trip === 'object' && a.trip !== null && !a.trip.taken && OW.surface.food.includes(a.trip);
+    } else if (a.trip === 'store') a.cargo.visible = true;
+    else a.cargo.visible = false;
+    a.wait = rand(.35, 1.2);
+  }
   function ambUpdate(dt) {
-    const home = OW.mode === 'nest' ? null : COL.player, foods = OW.surface ? OW.surface.food : [];
+    const home = OW.mode === 'surface' ? COL.player : null;
     OW.amb = OW.amb.filter(a => !a.dead);
     for (const a of OW.amb) {
-      a.t -= dt; a.flee = Math.max(0, (a.flee || 0) - dt);
-      if (home && EN.list.some(e => !e.dead && !e.neutral && e.pos.distanceToSquared(a.pos) < 100)) a.flee = 3;
-      if (a.flee > 0 && home) { a.goal = [home.x + rand(-2, 2), home.z + rand(-2, 2)]; a.carry = false; a.t = 2; }
-      if (!a.goal || a.t <= 0 || Math.hypot(a.goal[0] - a.pos.x, a.goal[1] - a.pos.z) < 1.2) {
-        if (OW.mode === 'nest') { const rm = world.L.shapes.filter(s => !s.b); const r = rm[Math.floor(Math.random() * rm.length)]; a.goal = [r.x + rand(-3, 3), r.z + rand(-3, 3)]; a.carry = Math.random() < .4; }
-        else if (a.carry || !foods.length) { a.goal = [home.x + rand(-2, 2), home.z + rand(-2, 2)]; a.carry = false; }
-        else { const f = foods[Math.floor(Math.random() * foods.length)]; if (Math.hypot(f.x - home.x, f.z - home.z) < 70) { a.goal = [f.x, f.z]; a.carry = true; } else a.goal = [home.x + rand(-25, 25), home.z + rand(-25, 25)]; }
-        a.t = 25;
+      a.wait -= dt;
+      a.detour -= dt;
+      a.flee = Math.max(0, a.flee - dt);
+      const danger = home && EN.list.some(e => !e.dead && !e.d.egg && !e.neutral && e.pos.distanceToSquared(a.pos) < 100);
+      if (danger) a.flee = 3;
+      if (home && (a.flee > 0) !== a.escaping) {
+        a.escaping = a.flee > 0;
+        a.path = [];
+        a.wait = 0;
+        if (a.escaping) a.cargo.visible = false;
       }
-      const dx = a.goal[0] - a.pos.x, dz = a.goal[1] - a.pos.z, l = Math.hypot(dx, dz) || 1, sp = 3.4;
-      a.vel.x += (dx / l * sp - a.vel.x) * Math.min(1, dt * 5); a.vel.z += (dz / l * sp - a.vel.z) * Math.min(1, dt * 5);
+      if (!a.path.length && a.wait <= 0) beginTrip(a, home);
+      const target = a.path[0];
+      let vx = 0, vz = 0;
+      if (target) {
+        const dx = target[0] - a.pos.x, dz = target[1] - a.pos.z, distance = Math.hypot(dx, dz);
+        if (distance < .65) {
+          a.path.shift();
+          if (!a.path.length) finishTrip(a, home);
+        } else {
+          const heading = Math.atan2(dx, dz), speed = Math.min(distance * 4, a.speed * (a.escaping ? 1.55 : a.cargo.visible ? .82 : 1));
+          if (a.detour <= 0 && !world.walkable(a.pos.x + Math.sin(heading), a.pos.z + Math.cos(heading), a.pos.y, .5)) {
+            const turn = workerTurns.find(turn => world.walkable(a.pos.x + Math.sin(heading + turn), a.pos.z + Math.cos(heading + turn), a.pos.y, .5));
+            if (turn) { a.turn = turn; a.detour = .55; }
+          }
+          const steer = heading + (a.detour > 0 ? a.turn : 0);
+          vx = Math.sin(steer) * speed;
+          vz = Math.cos(steer) * speed;
+          for (const other of OW.amb) {
+            const x = a.pos.x - other.pos.x, z = a.pos.z - other.pos.z, gap = Math.hypot(x, z);
+            if (gap > .001 && gap < .9) { vx += x / gap * (.9 - gap) * 2; vz += z / gap * (.9 - gap) * 2; }
+          }
+        }
+      }
+      a.vel.x = lerp(a.vel.x, vx, Math.min(1, dt * 7));
+      a.vel.z = lerp(a.vel.z, vz, Math.min(1, dt * 7));
       const ox = a.pos.x, oz = a.pos.z;
-      world.move(a.pos, a.vel.x * dt, a.vel.z * dt, .35, .45);
-      if (!world.bodyFree(a.pos, a.yaw, .75)) { a.pos.x = ox; a.pos.z = oz; a.goal = null; }
-      a.pos.y += (world.groundAt(a.pos.x, a.pos.z, a.pos.y + .4) - a.pos.y) * Math.min(1, dt * 12);
-      a.yaw = angLerp(a.yaw, Math.atan2(a.vel.x, a.vel.z), dt * 6);
-      a.ant.root.position.copy(a.pos); a.ant.root.rotation.y = a.yaw; a.ant.setOpen(a.carry ? .35 : .1);
-      a.ant.anim(dt, Math.hypot(a.vel.x, a.vel.z) / .75, a.vel);
+      world.move(a.pos, a.vel.x * dt, a.vel.z * dt, .3, .45);
+      if (!world.bodyFree(a.pos, a.yaw, a.scale)) { a.pos.x = ox; a.pos.z = oz; }
+      const mx = a.pos.x - ox, mz = a.pos.z - oz, moved = Math.hypot(mx, mz);
+      a.blocked = target && moved < dt * .3 ? a.blocked + dt : 0;
+      if (a.blocked > .45 && a.detour <= 0) {
+        a.turn = (Math.random() < .5 ? 1 : -1) * 1.25;
+        a.detour = .7;
+      }
+      if (home && a.blocked > 2.5) { a.path = []; a.blocked = 0; a.wait = .7; a.cargo.visible = false; }
+      a.pos.y = lerp(a.pos.y, world.groundAt(a.pos.x, a.pos.z, a.pos.y + .4), Math.min(1, dt * 14));
+      if (moved > dt * .12) a.yaw = angLerp(a.yaw, Math.atan2(mx, mz), dt * 8);
+      a.ant.root.position.copy(a.pos);
+      a.ant.root.rotation.y = a.yaw;
+      a.ant.setOpen(a.cargo.visible ? .32 : .09);
+      a.ant.anim(dt, moved / Math.max(dt, .001) / a.scale);
     }
   }
 
   // --- nourriture : ramasser (E), porter, déposer à la fourmilière
   OW.carryMesh = null;
+  OW.syncCarry = (parent, firstPerson) => {
+    const mesh = OW.carryMesh;
+    if (!mesh || mesh.parent === parent) return;
+    parent.add(mesh);
+    const food = P.carry;
+    const scale = food.type === 'beetle' ? .06 : food.type === 'seed' ? .1 : .14;
+    mesh.scale.copy(food.m.scale).multiplyScalar(scale * (firstPerson ? 1 : 5));
+    mesh.position.set(0, firstPerson ? -.25 : .4, firstPerson ? -.62 : .85);
+  };
   function pick(f) {
     f.taken = true; f.g.visible = false; P.carry = f; SFX.pick();
-    const m = f.m.clone(); m.scale.multiplyScalar(f.type === 'beetle' ? .06 : f.type === 'seed' ? .1 : .14); m.position.set(0, -.25, -.62); m.rotation.set(0, 0, 0);
-    OW.carryMesh = m; VM.root.add(m);
+    OW.carryMesh = f.m.clone();
+    OW.carryMesh.rotation.set(0, 0, 0);
+    const firstPerson = G.view === 'fps' || !P.model;
+    OW.syncCarry(firstPerson ? VM.root : P.model.root, firstPerson);
     HUD.notice(`Tu portes ${f.type === 'beetle' ? 'un scarabée (lourd)' : f.type === 'seed' ? 'une graine' : 'du miellat'} : rapporte-le à la fourmilière`, 2.4);
   }
   function drop(deposit) {
@@ -225,7 +358,7 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     for (const a of ALLY.list) { a.pos.set(P.pos.x + rand(-2, 2), 0, P.pos.z + rand(1, 3)); a.pos.y = world.groundAt(a.pos.x, a.pos.z, 99); a.ant.resetFeet(); }
     if (c.player) {
       const q = buildAnt({ body: '#141210', gaster: '#0b0a09', head: 1.1, gasterScale: 2 }); q.root.scale.setScalar(4.2); q.root.position.set(0, world.floorAt(0, 32), 32); q.root.rotation.y = Math.PI; scene.add(q.root); OW.queen = q;
-      for (let i = 0; i < Math.min(8, Math.ceil(c.workers / 3)); i++) spawnAmb(rand(-4, 4), -6 + rand(-4, 4));
+      queueNestWorkers(c);
       for (let i = 0; i < Math.min(5, Math.ceil(c.soldiers / 2)); i++) ALLY.spawnSquad({ name: 'Garde', body: c.species.body, gaster: c.species.gaster, head: 1.3, slot: 0, guard: true, guardAt: { x: 0, z: -6, r: 5 }, ang: i * 1.3 });
       HUD.level('Ta fourmilière', `${c.chambers.length} chambres`);
     } else {
@@ -260,7 +393,7 @@ const OPEN_L = { id: 'open', chapter: 'Monde ouvert', name: '', type: 'surface',
     clearAmb(); OW.nestWorld.clear(); OW.nestWorld = new World(scene); OW.nestWorld.build(COL.nestLevel(c)); world = OW.nestWorld; setEnv(true);
     P.pos.copy(p); P.pos.y = world.groundAt(p.x, p.z, 99); P.up.set(0, 1, 0); P.onGround = true;
     const q = buildAnt({ body: '#141210', gaster: '#0b0a09', head: 1.1, gasterScale: 2 }); q.root.scale.setScalar(4.2); q.root.position.set(0, world.floorAt(0, 32), 32); q.root.rotation.y = Math.PI; scene.add(q.root); OW.queen = q;
-    for (let i = 0; i < Math.min(8, Math.ceil(c.workers / 3)); i++) spawnAmb(rand(-4, 4), -6 + rand(-4, 4));
+    queueNestWorkers(c);
   };
   // un raid arrive : si la joueuse est sur place, bataille réelle
   OW.defendHere = a => {
